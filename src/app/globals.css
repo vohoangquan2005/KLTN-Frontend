@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+
+/* Tùy chỉnh nút đóng Popup MapLibre */
+.maplibregl-popup-close-button {
+    width: 16px !important;
+    height: 16px !important;
+
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+
+    background-color: #dc2626 !important;
+    color: #ffffff !important;
+
+    font-size: 16px !important;
+    font-weight: bold !important;
+    line-height: 1 !important;
+
+    border: none !important;
+
+    top: 0px !important;
+    right: 0px !important;
+
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+/* Hiệu ứng khi di chuột */
+.maplibregl-popup-close-button:hover {
+    background-color: #991b1b !important;
+    color: #ffffff !important;
+}
+
+/* Hiệu ứng khi nhấn */
+.maplibregl-popup-close-button:active {
+    background-color: #7f1d1d !important;
+}
