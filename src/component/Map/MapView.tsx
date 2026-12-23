@@ -29,6 +29,7 @@ import LocationSearch from "./controls/LocationSearch";
 import CurrentLocationButton from "./controls/CurrentLocationButton";
 import NearbyStationsButton from "./controls/NearbyStationsButton";
 import RoutePlanner from "./controls/RoutePlanner";
+import StationSearch from "@/src/component/Map/controls/StationSearch";
 
 export default function MapView() {
     const [notification, setNotification] = useState<{
@@ -252,6 +253,19 @@ export default function MapView() {
 
             {/* Tìm kiếm địa điểm */}
             <LocationSearch map={mapInstance} />
+
+            <StationSearch
+                onStationSelect={(station) => {
+                    handleNearbyStationSelect(station);
+
+                    mapInstance?.flyTo({
+                        center: station.geometry.coordinates,
+                        zoom: 16,
+                        speed: 1.2,
+                        essential: true,
+                    });
+                }}
+            />
 
             {/* Lập kế hoạch tuyến đường */}
             <RoutePlanner

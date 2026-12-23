@@ -1,6 +1,4 @@
 
-// Khởi tạo bản đồ MapLibre, quản lý vị trí người dùng, GPS và chức năng dẫn đường.
-
 "use client";
 
 import {
@@ -27,6 +25,7 @@ import type {
 import {
     addStationLayers,
     updateSelectedStation,
+    setStationLayersVisibility,
 } from "@/src/component/Map/layers/StationLayer";
 
 import {
@@ -44,7 +43,11 @@ setWorkerUrl(
     ).toString()
 );
 
-const API_URL = "http://localhost:3001/stations";
+const BACKEND_API_URL =
+    process.env.NEXT_PUBLIC_BACKEND_API_URL ||
+    "http://localhost:3001";
+
+const API_URL = `${BACKEND_API_URL}/stations`;
 
 const USER_LOCATION_SOURCE_ID = "user-location-source";
 const USER_LOCATION_OUTER_LAYER_ID = "user-location-outer";
@@ -146,7 +149,7 @@ export function useMap({
                 ],
             });
 
-            // Camera bám theo vị trí người dùng.
+            // Camera bám theo vị trí người dùng
             map.easeTo({
                 center: [
                     longitude,
@@ -184,7 +187,7 @@ export function useMap({
         onNotification,
     });
 
-    // Lưu stopTracking mới nhất để cleanup sử dụng.
+    // Lưu stopTracking mới nhất để cleanup sử dụng
     const stopTrackingRef = useRef(stopTracking);
 
     stopTrackingRef.current = stopTracking;
@@ -231,7 +234,7 @@ export function useMap({
 
             setMapInstance(map);
 
-            // Tạo source vị trí người dùng.
+            // Source vị trí người dùng
             map.addSource(USER_LOCATION_SOURCE_ID, {
                 type: "geojson",
                 data: {
@@ -240,7 +243,7 @@ export function useMap({
                 },
             });
 
-            // Vòng tròn bên ngoài.
+            // Vòng tròn bên ngoài
             map.addLayer({
                 id: USER_LOCATION_OUTER_LAYER_ID,
                 type: "circle",
@@ -252,7 +255,7 @@ export function useMap({
                 },
             });
 
-            // Chấm xanh vị trí hiện tại.
+            // Chấm xanh vị trí hiện tại
             map.addLayer({
                 id: USER_LOCATION_INNER_LAYER_ID,
                 type: "circle",
@@ -343,10 +346,10 @@ export function useMap({
         return () => {
             mapRemoved = true;
 
-            // Dừng GPS và hủy phiên rerouting.
+            // Dừng GPS và hủy phiên rerouting
             stopTrackingRef.current();
 
-            // Hủy bản đồ.
+            // Hủy bản đồ
             map.remove();
 
             mapRef.current = null;
@@ -374,7 +377,25 @@ export function useMap({
     );
 
     // =========================================
-    // 8. TRẢ VỀ CÁC CHỨC NĂNG CHO MAPVIEW
+    // 8. ẨN / HIỆN TRẠM SẠC
+    // =========================================
+
+    const setStationVisibility = useCallback(
+        (visible: boolean) => {
+            const map = mapRef.current;
+
+            if (!map || !map.isStyleLoaded()) return;
+
+            setStationLayersVisibility(
+                map,
+                visible
+            );
+        },
+        []
+    );
+
+    // =========================================
+    // 9. TRẢ VỀ CÁC CHỨC NĂNG CHO MAPVIEW
     // =========================================
 
     return {
@@ -382,6 +403,7 @@ export function useMap({
         mapRef,
         mapInstance,
         selectStationOnMap,
+        setStationVisibility,
         startNavigation,
         stopNavigation,
     };

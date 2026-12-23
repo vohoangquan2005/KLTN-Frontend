@@ -108,7 +108,7 @@ export default function RoutePlanner({
     // ==========================================
 
     return (
-        <div className="absolute left-4 top-4 z-20 w-[380px] max-w-[calc(100%-32px)]">
+        <div className="absolute left-4 top-32 z-20 w-[380px] max-w-[calc(100%-32px)]">
 
             <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
 
@@ -138,28 +138,35 @@ export default function RoutePlanner({
 
                     {/* Điểm xuất phát */}
                     <RouteLocationInput
-                        type="origin"
+                        label="Điểm xuất phát"
+                        placeholder="Nhập điểm xuất phát"
                         value={originQuery}
                         onChange={setOriginQuery}
-                        activeInput={activeInput}
-                        onFocus={setActiveInput}
+                        active={activeInput === "origin"}
+                        onFocus={() => setActiveInput("origin")}
                         suggestions={originSuggestions.suggestions}
                         loading={originSuggestions.loading}
-                        onSelect={handleSelectPlace}
+                        onSelect={(place) =>
+                            handleSelectPlace(place, "origin")
+                        }
+                        showCurrentLocation
                         onUseCurrentLocation={handleUseCurrentLocation}
                         loadingCurrentLocation={loadingCurrentLocation}
                     />
 
                     {/* Điểm đến */}
                     <RouteLocationInput
-                        type="destination"
+                        label="Điểm đến"
+                        placeholder="Nhập điểm đến"
                         value={destinationQuery}
                         onChange={setDestinationQuery}
-                        activeInput={activeInput}
-                        onFocus={setActiveInput}
+                        active={activeInput === "destination"}
+                        onFocus={() => setActiveInput("destination")}
                         suggestions={destinationSuggestions.suggestions}
                         loading={destinationSuggestions.loading}
-                        onSelect={handleSelectPlace}
+                        onSelect={(place) =>
+                            handleSelectPlace(place, "destination")
+                        }
                     />
 
                     {/* Bán kính tìm trạm */}

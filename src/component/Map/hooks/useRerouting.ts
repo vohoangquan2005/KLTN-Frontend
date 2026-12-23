@@ -43,6 +43,19 @@ const REROUTE_COOLDOWN = 15000;
 // Độ chính xác GPS tối đa được chấp nhận (mét).
 const MAX_ACCEPTED_GPS_ACCURACY = 50;
 
+function isValidRouteGeometry(geometry: RouteGeometry | undefined): geometry is RouteGeometry {
+    if (!geometry) return false;
+    const lines = geometry.type === "LineString"
+        ? [geometry.coordinates]
+        : geometry.type === "MultiLineString"
+            ? geometry.coordinates
+            : [];
+    return lines.some((line) => Array.isArray(line) && line.length >= 2 && line.every((point) =>
+        Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]) &&
+        point[0] >= -180 && point[0] <= 180 && point[1] >= -90 && point[1] <= 90
+    ));
+}
+
 interface UseReroutingOptions {
     map: MapLibreMap | null;
     apiKey: string;
@@ -205,10 +218,8 @@ export function useRerouting({
                     | RouteGeometry
                     | undefined;
 
-            if (!newGeometry) {
-                throw new Error(
-                    "Không tìm thấy tuyến đường mới."
-                );
+            if (!isValidRouteGeometry(newGeometry)) {
+                throw new Error("Dữ liệu tuyến đường mới không hợp lệ.");
             }
 
             if (!map.isStyleLoaded()) {

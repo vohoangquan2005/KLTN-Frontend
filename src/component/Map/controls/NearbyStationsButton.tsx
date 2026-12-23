@@ -18,8 +18,10 @@ import type {
     StationFeature,
     StationFeatureCollection,
 } from "@/src/types/station";
+import { setStationLayerFilter } from "../layers/StationFilter";
 
-const API_URL = "http://localhost:3001/stations/nearby";
+const BACKEND_API_URL = process.env.NEXT_PUBLIC_BACKEND_API_URL || "http://localhost:3001";
+const API_URL = `${BACKEND_API_URL}/stations/nearby`;
 
 const STATIONS_LAYER_ID = "stations-layer";
 
@@ -134,11 +136,7 @@ export default function NearbyStationsButton({
             );
 
             // Chỉ hiển thị các trạm thuộc phạm vi tìm kiếm
-            map.setFilter(STATIONS_LAYER_ID, [
-                "in",
-                ["get", "id"],
-                ["literal", stationIds],
-            ]);
+            setStationLayerFilter(map, "nearby", stationIds);
 
             // Sắp xếp trạm từ gần đến xa
             const sortedStations = [
@@ -191,7 +189,7 @@ export default function NearbyStationsButton({
             return;
         }
 
-        map.setFilter(STATIONS_LAYER_ID, null);
+        setStationLayerFilter(map, "nearby", null);
 
         setIsFiltering(false);
         setNearbyStations([]);

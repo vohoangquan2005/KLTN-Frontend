@@ -13,7 +13,7 @@ const ROUTING_API_URL =
     "https://api.geoapify.com/v1/routing";
 
 // Backend NestJS
-const BACKEND_API_URL = "http://localhost:3001";
+const BACKEND_API_URL = process.env.NEXT_PUBLIC_BACKEND_API_URL || "http://localhost:3001";
 
 /**
  * Tính toán tuyến đường giữa hai địa điểm
@@ -69,9 +69,8 @@ export async function fetchStationsAlongRoute(
     );
 
     if (!response.ok) {
-        throw new Error(
-            `Không thể tìm trạm sạc dọc tuyến. Mã lỗi: ${response.status}`
-        );
+        const detail = await response.text().catch(() => "");
+        throw new Error(`Không thể tìm trạm sạc dọc tuyến (${response.status}). ${detail}`);
     }
 
     return (await response.json()) as StationFeatureCollection;

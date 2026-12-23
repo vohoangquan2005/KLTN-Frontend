@@ -46,6 +46,10 @@ import {
     clearRouteLayer,
 } from "../../layers/RouteLayer";
 
+import {
+    setStationLayerFilter,
+} from "../../layers/StationFilter";
+
 const STATIONS_LAYER_ID = "stations-layer";
 
 interface UseRoutePlannerProps {
@@ -111,16 +115,14 @@ export function useRoutePlanner({
     // ==========================================
 
     // ID của yêu cầu tìm trạm hiện tại.
-    // Dùng để bỏ qua kết quả của yêu cầu cũ.
     const stationRequestIdRef = useRef(0);
 
-    // Ghi nhận geometry và bán kính đã đồng bộ gần nhất.
-    // Giúp tránh gọi API trùng lặp.
+    // Geometry và bán kính đã đồng bộ gần nhất.
     const lastNavigationStationSyncRef =
         useRef<NavigationStationSync | null>(null);
 
-    // Tránh yêu cầu GPS tự động nhiều lần.
-    const hasRequestedInitialLocation = useRef(false);
+    // Trạng thái xóa tuyến đường.
+    const isRouteClearedRef = useRef(false);
 
     // ==========================================
     // 3. HÀM LỌC TRẠM SẠC TRÊN BẢN ĐỒ
@@ -140,11 +142,11 @@ export function useRoutePlanner({
                 (station) => station.properties.id
             );
 
-            map.setFilter(STATIONS_LAYER_ID, [
-                "in",
-                ["get", "id"],
-                ["literal", stationIds],
-            ]);
+            setStationLayerFilter(
+                map,
+                "route",
+                stationIds
+            );
         },
         [map]
     );
@@ -253,22 +255,11 @@ export function useRoutePlanner({
         );
     }, [map, onNotification]);
 
-    // ==========================================
-    // 6. TỰ ĐỘNG LẤY GPS KHI MỞ ROUTE PLANNER
-    // ==========================================
-
-    useEffect(() => {
-        if (hasRequestedInitialLocation.current) {
-            return;
-        }
-
-        hasRequestedInitialLocation.current = true;
-
-        handleUseCurrentLocation();
-    }, [handleUseCurrentLocation]);
+    // Không tự động lấy GPS khi mở Route Planner.
+    // Người dùng chủ động nhấn nút mới lấy vị trí.
 
     // ==========================================
-    // 7. CHỌN ĐỊA ĐIỂM
+    // 6. CHỌN ĐỊA ĐIỂM
     // ==========================================
 
     const handleSelectPlace = (
@@ -287,32 +278,44 @@ export function useRoutePlanner({
     };
 
     // ==========================================
-    // 8. XÓA HÀNH TRÌNH
+    // 7. XÓA HÀNH TRÌNH
     // ==========================================
 
     const handleClearRoute = () => {
-        // Hủy hiệu lực những yêu cầu tìm trạm đang chạy.
+        // Ngăn effect đồng bộ khôi phục tuyến đường cũ.
+        isRouteClearedRef.current = true;
+
+        // Hủy hiệu lực các yêu cầu tìm trạm đang chạy.
         stationRequestIdRef.current += 1;
 
-        // Xóa thông tin đồng bộ trước đó.
+        // Xóa trạng thái đồng bộ.
         lastNavigationStationSyncRef.current = null;
 
+        // Dừng dẫn đường và GPS nếu đang hoạt động.
         if (navigationActive) {
             onStopNavigation();
         }
 
+        // Xóa tuyến đường trên bản đồ.
         if (map && map.isStyleLoaded()) {
             clearRouteLayer(map);
 
+            // Hiển thị lại toàn bộ trạm sạc.
             if (map.getLayer(STATIONS_LAYER_ID)) {
-                map.setFilter(STATIONS_LAYER_ID, null);
+                setStationLayerFilter(
+                    map,
+                    "route",
+                    null
+                );
             }
         }
 
+        // Xóa dữ liệu trạm và tuyến đường.
         setStations([]);
         setRouteInfo(null);
         setRouteGeometry(null);
 
+        // Xóa điểm xuất phát và điểm đến.
         setOrigin(null);
         setDestination(null);
 
@@ -321,12 +324,14 @@ export function useRoutePlanner({
 
         setActiveInput(null);
 
+        // Reset trạng thái loading.
         setLoadingRoute(false);
         setLoadingStations(false);
+        setLoadingCurrentLocation(false);
     };
 
     // ==========================================
-    // 9. TÌM TUYẾN ĐƯỜNG VÀ TRẠM SẠC
+    // 8. TÌM TUYẾN ĐƯỜNG VÀ TRẠM SẠC
     // ==========================================
 
     const handleFindRoute = async () => {
@@ -357,17 +362,20 @@ export function useRoutePlanner({
             return;
         }
 
+        // Cho phép tạo tuyến mới sau khi xóa tuyến cũ.
+        isRouteClearedRef.current = false;
+
+        // Dừng dẫn đường nếu đang hoạt động.
         if (navigationActive) {
             onStopNavigation();
         }
 
-        // Hủy yêu cầu tìm trạm trước đó.
+        // Hủy yêu cầu tìm trạm cũ.
         stationRequestIdRef.current += 1;
 
         const currentRequestId =
             stationRequestIdRef.current;
 
-        // Xóa thông tin đồng bộ tuyến dẫn đường cũ.
         lastNavigationStationSyncRef.current = null;
 
         setLoadingRoute(true);
@@ -378,11 +386,15 @@ export function useRoutePlanner({
         setRouteGeometry(null);
 
         try {
-            // Xóa tuyến đường cũ.
+            // Xóa tuyến cũ trước khi vẽ tuyến mới.
             clearRouteLayer(map);
 
             if (map.getLayer(STATIONS_LAYER_ID)) {
-                map.setFilter(STATIONS_LAYER_ID, null);
+                setStationLayerFilter(
+                    map,
+                    "route",
+                    null
+                );
             }
 
             // Gọi Geoapify Routing API.
@@ -414,6 +426,12 @@ export function useRoutePlanner({
 
             const geometry: RouteGeometry =
                 routeFeature.geometry;
+
+            // Lưu trạng thái đồng bộ.
+            lastNavigationStationSyncRef.current = {
+                geometry,
+                radius,
+            };
 
             setRouteGeometry(geometry);
 
@@ -472,11 +490,12 @@ export function useRoutePlanner({
             setLoadingRoute(false);
             setLoadingStations(true);
 
-            // Tìm trạm sạc trên tuyến đường.
-            const stationData = await fetchStationsAlongRoute(
-                geometry,
-                radius
-            );
+            // Tìm trạm sạc dọc tuyến.
+            const stationData =
+                await fetchStationsAlongRoute(
+                    geometry,
+                    radius
+                );
 
             if (
                 currentRequestId !== stationRequestIdRef.current
@@ -490,6 +509,11 @@ export function useRoutePlanner({
             setStations(stationList);
 
             applyStationFilter(stationList);
+
+            lastNavigationStationSyncRef.current = {
+                geometry,
+                radius,
+            };
 
             onNotification(
                 "success",
@@ -507,13 +531,19 @@ export function useRoutePlanner({
                 clearRouteLayer(map);
 
                 if (map.getLayer(STATIONS_LAYER_ID)) {
-                    map.setFilter(STATIONS_LAYER_ID, null);
+                    setStationLayerFilter(
+                        map,
+                        "route",
+                        null
+                    );
                 }
             }
 
             setStations([]);
             setRouteInfo(null);
             setRouteGeometry(null);
+
+            lastNavigationStationSyncRef.current = null;
 
             onNotification(
                 "error",
@@ -532,56 +562,56 @@ export function useRoutePlanner({
     };
 
     // ==========================================
-    // 10. ĐỒNG BỘ TRẠM SẠC KHI TUYẾN ĐƯỜNG THAY ĐỔI
+    // 9. ĐỒNG BỘ TRẠM SẠC KHI TUYẾN THAY ĐỔI
     // ==========================================
 
     useEffect(() => {
-        if (!navigationRouteGeometry) {
+        // Không đồng bộ khi tuyến đã bị xóa.
+        if (isRouteClearedRef.current || loadingRoute) {
             return;
         }
 
-        if (!map || !map.isStyleLoaded()) {
-            return;
-        }
+        // Khi dẫn đường, ưu tiên geometry GPS/rerouting.
+        const effectiveGeometry =
+            navigationActive && navigationRouteGeometry
+                ? navigationRouteGeometry
+                : routeGeometry;
 
-        if (!apiKey) {
+        if (
+            !effectiveGeometry ||
+            !map ||
+            !map.isStyleLoaded() ||
+            !apiKey
+        ) {
             return;
         }
 
         const lastSync =
             lastNavigationStationSyncRef.current;
 
-        // Xác định geometry có thực sự thay đổi không.
         const geometryChanged =
-            navigationRouteGeometry !== routeGeometry;
+            lastSync?.geometry !== effectiveGeometry;
 
-        // Xác định bán kính có thay đổi không.
         const radiusChanged =
-            lastSync?.geometry === navigationRouteGeometry &&
+            lastSync?.geometry === effectiveGeometry &&
             lastSync.radius !== radius;
 
-        // Nếu geometry và bán kính đều không thay đổi,
-        // không cần gọi API thêm lần nữa.
         if (!geometryChanged && !radiusChanged) {
             return;
         }
 
-        // Ghi nhận geometry và bán kính cần đồng bộ.
         lastNavigationStationSyncRef.current = {
-            geometry: navigationRouteGeometry,
+            geometry: effectiveGeometry,
             radius,
         };
 
-        // Chỉ cập nhật geometry nội bộ nếu geometry mới.
-        if (geometryChanged) {
-            setRouteGeometry(navigationRouteGeometry);
+        if (effectiveGeometry !== routeGeometry) {
+            setRouteGeometry(effectiveGeometry);
         }
 
-        // Hủy hiệu lực yêu cầu tìm trạm cũ.
         stationRequestIdRef.current += 1;
 
-        const currentRequestId =
-            stationRequestIdRef.current;
+        const requestId = stationRequestIdRef.current;
 
         let cancelled = false;
 
@@ -589,38 +619,36 @@ export function useRoutePlanner({
             setLoadingStations(true);
 
             try {
-                // Ẩn các trạm thuộc tuyến cũ.
-                if (map.getLayer(STATIONS_LAYER_ID)) {
-                    map.setFilter(STATIONS_LAYER_ID, [
-                        "in",
-                        ["get", "id"],
-                        ["literal", []],
-                    ]);
-                }
+                setStationLayerFilter(
+                    map,
+                    "route",
+                    []
+                );
 
-                // Tìm trạm theo geometry mới
-                // và bán kính hiện tại.
                 const stationData =
                     await fetchStationsAlongRoute(
-                        navigationRouteGeometry,
+                        effectiveGeometry,
                         radius
                     );
 
                 if (
                     cancelled ||
-                    currentRequestId !== stationRequestIdRef.current
+                    requestId !== stationRequestIdRef.current
                 ) {
                     return;
                 }
 
                 const stationList: StationFeature[] =
-                    stationData.features || [];
+                    stationData.features ?? [];
 
-                // Cập nhật danh sách trạm.
                 setStations(stationList);
 
-                // Cập nhật marker trên bản đồ.
                 applyStationFilter(stationList);
+
+                lastNavigationStationSyncRef.current = {
+                    geometry: effectiveGeometry,
+                    radius,
+                };
 
                 onNotification(
                     "success",
@@ -630,7 +658,7 @@ export function useRoutePlanner({
             } catch (error) {
                 if (
                     cancelled ||
-                    currentRequestId !== stationRequestIdRef.current
+                    requestId !== stationRequestIdRef.current
                 ) {
                     return;
                 }
@@ -651,7 +679,7 @@ export function useRoutePlanner({
             } finally {
                 if (
                     !cancelled &&
-                    currentRequestId === stationRequestIdRef.current
+                    requestId === stationRequestIdRef.current
                 ) {
                     setLoadingStations(false);
                 }
@@ -664,17 +692,19 @@ export function useRoutePlanner({
             cancelled = true;
         };
     }, [
+        navigationActive,
         navigationRouteGeometry,
         routeGeometry,
         radius,
         map,
         apiKey,
+        loadingRoute,
         applyStationFilter,
         onNotification,
     ]);
 
     // ==========================================
-    // 11. CHỌN TRẠM SẠC
+    // 10. CHỌN TRẠM SẠC
     // ==========================================
 
     const handleSelectStation = (
@@ -695,7 +725,7 @@ export function useRoutePlanner({
     };
 
     // ==========================================
-    // 12. ĐỊNH DẠNG THÔNG TIN
+    // 11. ĐỊNH DẠNG THÔNG TIN
     // ==========================================
 
     const formatDistance = (distance: number) => {
@@ -720,7 +750,7 @@ export function useRoutePlanner({
     };
 
     // ==========================================
-    // 13. TRẢ DỮ LIỆU CHO COMPONENT
+    // 12. TRẢ DỮ LIỆU CHO COMPONENT
     // ==========================================
 
     return {

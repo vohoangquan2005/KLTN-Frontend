@@ -1,10 +1,21 @@
+
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+    useEffect,
+    useRef,
+    useState,
+} from "react";
 
-import { Map as MapLibreMap, Marker } from "maplibre-gl";
+import {
+    Marker,
+} from "maplibre-gl";
 
-import { Search, MapPin, X } from "lucide-react";
+import {
+    Search,
+    MapPin,
+    X,
+} from "lucide-react";
 
 import type {
     LocationResult,
@@ -12,24 +23,38 @@ import type {
     LocationSearchProps,
 } from "@/src/types/location";
 
+import {
+    filterStationsByLocation,
+    restoreAllStations,
+} from "@/src/component/Map/layers/StationLayer";
+
 export default function LocationSearch({
     map,
 }: LocationSearchProps) {
     const [query, setQuery] = useState("");
-    const [results, setResults] = useState<LocationResult[]>([]);
+
+    const [results, setResults] =
+        useState<LocationResult[]>([]);
+
     const [loading, setLoading] = useState(false);
+
     const [error, setError] = useState("");
+
     const [isOpen, setIsOpen] = useState(false);
 
-    // Lưu marker tìm kiếm hiện tại
+    // Marker địa điểm đang được chọn
     const markerRef = useRef<Marker | null>(null);
 
-    // Tránh tìm kiếm lại khi chọn địa điểm
+    // Tránh tìm kiếm lại sau khi chọn địa điểm
     const skipSearchRef = useRef(false);
 
-    const apiKey = process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY;
+    const apiKey =
+        process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY;
 
-    // Xóa marker khi component bị hủy
+    // ------------------------------------------
+    // XÓA MARKER KHI COMPONENT BỊ HỦY
+    // ------------------------------------------
+
     useEffect(() => {
         return () => {
             markerRef.current?.remove();
@@ -37,7 +62,10 @@ export default function LocationSearch({
         };
     }, []);
 
-    // Tìm kiếm địa điểm bằng Geoapify
+    // ------------------------------------------
+    // TÌM KIẾM ĐỊA ĐIỂM BẰNG GEOAPIFY
+    // ------------------------------------------
+
     useEffect(() => {
         if (skipSearchRef.current) {
             skipSearchRef.current = false;
@@ -75,10 +103,13 @@ export default function LocationSearch({
                 );
 
                 if (!response.ok) {
-                    throw new Error("Không thể tìm kiếm địa điểm.");
+                    throw new Error(
+                        "Không thể tìm kiếm địa điểm."
+                    );
                 }
 
-                const data: GeoapifyResponse = await response.json();
+                const data: GeoapifyResponse =
+                    await response.json();
 
                 setResults(data.results || []);
                 setIsOpen(true);
@@ -103,8 +134,13 @@ export default function LocationSearch({
         };
     }, [query, apiKey]);
 
-    // Chọn địa điểm từ danh sách gợi ý
-    const handleSelectLocation = (location: LocationResult) => {
+    // ------------------------------------------
+    // CHỌN ĐỊA ĐIỂM
+    // ------------------------------------------
+
+    const handleSelectLocation = (
+        location: LocationResult
+    ) => {
         if (!map) return;
 
         const coordinates: [number, number] = [
@@ -115,15 +151,18 @@ export default function LocationSearch({
         // Di chuyển bản đồ đến địa điểm
         map.flyTo({
             center: coordinates,
-            zoom: 15,
+            zoom: 13,
             speed: 1.2,
             essential: true,
         });
 
-        // Xóa marker tìm kiếm cũ
+        // Lọc trạm sạc theo địa giới hành chính
+        filterStationsByLocation(map, location);
+
+        // Xóa marker cũ
         markerRef.current?.remove();
 
-        // Tạo marker mới
+        // Tạo marker địa điểm mới
         markerRef.current = new Marker({
             color: "#2563eb",
             scale: 1.1,
@@ -133,6 +172,7 @@ export default function LocationSearch({
 
         // Cập nhật ô tìm kiếm
         skipSearchRef.current = true;
+
         setQuery(location.formatted);
 
         setResults([]);
@@ -140,34 +180,54 @@ export default function LocationSearch({
         setError("");
     };
 
-    // Xử lý khi nhấn Enter
-    const handleKeyDown = (
-        e: React.KeyboardEvent<HTMLInputElement>
-    ) => {
-        if (e.key === "Enter") {
-            e.preventDefault();
+    // ------------------------------------------
+    // XỬ LÝ PHÍM ENTER VÀ ESCAPE
+    // ------------------------------------------
 
-            // Nếu đang có kết quả gợi ý, chọn kết quả đầu tiên
+    const handleKeyDown = (
+        event: React.KeyboardEvent<HTMLInputElement>
+    ) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+
             if (results.length > 0) {
                 handleSelectLocation(results[0]);
             }
         }
+
+        if (event.key === "Escape") {
+            setIsOpen(false);
+        }
     };
-    // Xóa nội dung tìm kiếm
+
+    // ------------------------------------------
+    // XÓA TÌM KIẾM
+    // ------------------------------------------
+
     const handleClear = () => {
         setQuery("");
         setResults([]);
         setError("");
         setIsOpen(false);
 
+        // Xóa marker địa điểm
         markerRef.current?.remove();
         markerRef.current = null;
+
+        // Khôi phục toàn bộ trạm sạc
+        if (map) {
+            restoreAllStations(map);
+        }
     };
+
+    // ------------------------------------------
+    // GIAO DIỆN
+    // ------------------------------------------
 
     return (
         <div className="absolute left-4 top-4 z-30 w-[380px] max-w-[calc(100%-32px)]">
 
-            {/* Search input */}
+            {/* Ô tìm kiếm */}
             <div className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 shadow-lg">
 
                 <Search
@@ -179,8 +239,8 @@ export default function LocationSearch({
                 <input
                     type="text"
                     value={query}
-                    onChange={(e) => {
-                        setQuery(e.target.value);
+                    onChange={(event) => {
+                        setQuery(event.target.value);
                         setIsOpen(true);
                     }}
                     onKeyDown={handleKeyDown}
@@ -209,7 +269,7 @@ export default function LocationSearch({
                 )}
             </div>
 
-            {/* Dropdown gợi ý */}
+            {/* Danh sách địa điểm gợi ý */}
             {isOpen && results.length > 0 && (
                 <div className="mt-2 overflow-hidden rounded-xl bg-white shadow-lg">
 
@@ -217,7 +277,9 @@ export default function LocationSearch({
                         <button
                             key={location.place_id || index}
                             type="button"
-                            onClick={() => handleSelectLocation(location)}
+                            onClick={() =>
+                                handleSelectLocation(location)
+                            }
                             className="flex w-full items-start gap-3 border-b border-gray-100 px-4 py-3 text-left transition last:border-b-0 hover:bg-blue-50"
                         >
                             <MapPin
@@ -237,6 +299,16 @@ export default function LocationSearch({
                                         {location.address_line2}
                                     </p>
                                 )}
+
+                                <p className="mt-1 text-xs text-gray-400">
+                                    {[
+                                        location.city,
+                                        location.county,
+                                        location.state,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(", ")}
+                                </p>
                             </div>
                         </button>
                     ))}
@@ -247,7 +319,7 @@ export default function LocationSearch({
                 </div>
             )}
 
-            {/* Thông báo lỗi */}
+            {/* Lỗi tìm kiếm */}
             {error && (
                 <div className="mt-2 rounded-lg bg-white px-4 py-3 text-sm text-red-500 shadow-lg">
                     {error}
