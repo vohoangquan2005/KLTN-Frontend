@@ -94,10 +94,10 @@ export default function CurrentLocationButton({
             disabled={loading || !map}
             title="Vị trí hiện tại"
             className="
-                absolute right-4 top-20 z-30
-                flex h-10 w-10 items-center justify-center
-                rounded-lg border border-gray-200
-                bg-white text-gray-700 shadow-md
+                absolute right-[10px] top-[116px] z-20
+                flex h-[29px] w-[29px] items-center justify-center
+                rounded bg-white text-gray-700 shadow-md
+                ring-1 ring-black/10
                 transition hover:bg-gray-100
                 disabled:cursor-not-allowed
                 disabled:opacity-60
@@ -105,11 +105,11 @@ export default function CurrentLocationButton({
         >
             {loading ? (
                 <LoaderCircle
-                    size={21}
+                    size={16}
                     className="animate-spin"
                 />
             ) : (
-                <LocateFixed size={21} />
+                <LocateFixed size={16} />
             )}
         </button>
     );

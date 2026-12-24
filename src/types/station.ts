@@ -1,3 +1,13 @@
+export interface StationPileSpec {
+    cong_suat_kw: number;
+    so_cong_sac: number;
+}
+
+export interface PowerOption {
+    power_kw: number;
+    station_count: number;
+}
+
 export interface StationProperties {
     id: string;
     source_key: string;
@@ -6,6 +16,9 @@ export interface StationProperties {
     kinh_do: number;
     vi_do: number;
     distance_m?: number;
+    matched_ports?: number;
+    pile_specs?: StationPileSpec[];
+    total_ports?: number;
 }
 
 export interface StationFeature {

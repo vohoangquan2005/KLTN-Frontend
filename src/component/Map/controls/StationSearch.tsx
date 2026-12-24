@@ -5,10 +5,10 @@ import {
 } from "react";
 
 import {
-    Search,
     MapPin,
     X,
     Zap,
+    Search,
 } from "lucide-react";
 
 import type {
@@ -66,15 +66,17 @@ export default function StationSearch({
     };
 
     return (
-        <div className="absolute left-4 top-[76px] z-30 w-[380px] max-w-[calc(100%-32px)]">
+        <div className="space-y-4">
+            <p className="text-xs text-gray-500">
+                Tìm kiếm nhanh trạm sạc theo tên trạm hoặc địa chỉ (hỗ trợ có dấu và không dấu).
+            </p>
 
             {/* Ô tìm kiếm */}
-            <div className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 shadow-lg">
-
-                <Zap
-                    size={20}
+            <div className="flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 shadow-sm transition focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100">
+                <Search
+                    size={18}
                     strokeWidth={2}
-                    className="shrink-0 text-blue-600"
+                    className="shrink-0 text-gray-500"
                 />
 
                 <input
@@ -99,53 +101,68 @@ export default function StationSearch({
                         type="button"
                         onClick={handleClear}
                         title="Xóa tìm kiếm"
-                        className="shrink-0 text-gray-400 transition hover:text-gray-700"
+                        aria-label="Xóa tìm kiếm"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-400 transition hover:bg-gray-100 hover:text-red-600"
                     >
-                        <X size={18} />
+                        <X size={16} strokeWidth={2.5} />
                     </button>
                 )}
             </div>
 
             {/* Danh sách kết quả */}
             {isOpen && results.length > 0 && (
-                <div className="mt-2 max-h-[360px] overflow-y-auto rounded-xl bg-white shadow-lg">
+                <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-gray-500">
+                            Kết quả tìm kiếm
+                        </span>
+                        <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-600">
+                            {results.length} trạm
+                        </span>
+                    </div>
 
-                    {results.map((station) => (
-                        <button
-                            key={station.properties.id}
-                            type="button"
-                            onClick={() => handleSelectStation(station)}
-                            className="flex w-full items-start gap-3 border-b border-gray-100 px-4 py-3 text-left transition last:border-b-0 hover:bg-blue-50"
-                        >
-                            <MapPin
-                                size={18}
-                                className="mt-0.5 shrink-0 text-blue-600"
-                            />
+                    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+                        {results.map((station) => (
+                            <button
+                                key={station.properties.id}
+                                type="button"
+                                onClick={() => handleSelectStation(station)}
+                                className="flex w-full items-start gap-3 border-b border-gray-100 px-3.5 py-3 text-left transition last:border-b-0 hover:bg-blue-50"
+                            >
+                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                                    <Zap size={16} />
+                                </div>
 
-                            <div className="min-w-0">
-                                <p className="text-sm font-medium text-gray-800">
-                                    {station.properties.ten_tram}
-                                </p>
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-sm font-semibold text-gray-800">
+                                        {station.properties.ten_tram}
+                                    </p>
 
-                                <p className="mt-1 text-xs text-gray-500">
-                                    {station.properties.dia_chi || "Chưa có địa chỉ"}
-                                </p>
-                            </div>
-                        </button>
-                    ))}
+                                    <p className="mt-1 line-clamp-2 text-xs text-gray-500">
+                                        {station.properties.dia_chi || "Chưa có địa chỉ"}
+                                    </p>
+                                </div>
+
+                                <MapPin
+                                    size={16}
+                                    className="mt-0.5 shrink-0 text-gray-400"
+                                />
+                            </button>
+                        ))}
+                    </div>
                 </div>
             )}
 
             {/* Đang tìm kiếm */}
             {isOpen && loading && (
-                <div className="mt-2 rounded-lg bg-white px-4 py-3 text-sm text-gray-500 shadow-lg">
+                <div className="rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-3 text-sm text-gray-500">
                     Đang tìm kiếm trạm sạc...
                 </div>
             )}
 
             {/* Lỗi */}
             {isOpen && error && (
-                <div className="mt-2 rounded-lg bg-white px-4 py-3 text-sm text-red-500 shadow-lg">
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-600">
                     {error}
                 </div>
             )}
@@ -156,8 +173,14 @@ export default function StationSearch({
                 !error &&
                 query.trim().length >= 2 &&
                 results.length === 0 && (
-                    <div className="mt-2 rounded-lg bg-white px-4 py-3 text-sm text-gray-500 shadow-lg">
-                        Không tìm thấy trạm sạc phù hợp.
+                    <div className="rounded-xl border border-dashed border-gray-300 px-4 py-6 text-center">
+                        <MapPin
+                            size={26}
+                            className="mx-auto text-gray-300"
+                        />
+                        <p className="mt-2 text-sm text-gray-600">
+                            Không tìm thấy trạm sạc phù hợp.
+                        </p>
                     </div>
                 )}
         </div>

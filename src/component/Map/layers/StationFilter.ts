@@ -20,7 +20,7 @@ function apply(map: MapLibreMap) {
         return;
     }
     const expressions = filters.map((ids) => [
-        "in", ["get", "id"], ["literal", [...ids]],
+        "in", ["to-string", ["get", "id"]], ["literal", [...ids]],
     ] as FilterSpecification);
     map.setFilter(
         STATIONS_LAYER_ID,
@@ -28,14 +28,19 @@ function apply(map: MapLibreMap) {
     );
 }
 
+// Áp dụng lại các bộ lọc hiện có khi layer trạm sạc vừa được khởi tạo.
+export function reapplyStationLayerFilters(map: MapLibreMap) {
+    apply(map);
+}
+
 // Mỗi chức năng sở hữu một bộ lọc; các bộ lọc được kết hợp bằng AND.
 export function setStationLayerFilter(
     map: MapLibreMap,
     owner: string,
-    stationIds: string[] | null
+    stationIds: (string | number)[] | null
 ) {
     const filters = getFilters(map);
     if (stationIds === null) filters.delete(owner);
-    else filters.set(owner, new Set(stationIds));
+    else filters.set(owner, new Set(stationIds.map((id) => String(id))));
     apply(map);
 }

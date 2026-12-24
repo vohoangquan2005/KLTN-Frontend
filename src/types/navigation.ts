@@ -69,4 +69,7 @@ export interface RoutePlannerProps {
     ) => void;
 
     navigationProgress: NavigationProgress | null;
+
+    // Thông báo trạng thái tuyến đường cho sidebar
+    onRouteActiveChange?: (active: boolean) => void;
 }

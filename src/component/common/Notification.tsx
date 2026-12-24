@@ -59,13 +59,12 @@ export default function Notification({
             role={type === "error" ? "alert" : "status"}
             aria-live={type === "error" ? "assertive" : "polite"}
             className={`
-                absolute top-5 right-5 z-50
+                absolute top-4 left-1/2 -translate-x-1/2 z-50
                 flex items-center gap-3
                 min-w-[280px] max-w-[420px]
                 rounded-lg border-l-4 ${style.color}
                 bg-white px-4 py-3
                 shadow-lg
-                animate-in slide-in-from-right-5
             `}
         >
             <div

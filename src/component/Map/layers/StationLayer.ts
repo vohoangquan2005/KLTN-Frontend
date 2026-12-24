@@ -13,6 +13,11 @@ import type {
     LocationResult,
 } from "@/src/types/location";
 
+import {
+    reapplyStationLayerFilters,
+    setStationLayerFilter,
+} from "./StationFilter";
+
 // ==========================================
 // 1. ID CỦA SOURCE VÀ LAYER
 // ==========================================
@@ -52,6 +57,35 @@ export const EMPTY_FEATURE_COLLECTION: StationFeatureCollection = {
 // 3. CHUẨN HÓA CHUỖI ĐỊA CHỈ
 // ==========================================
 
+const ADMIN_PREFIX_REGEX =
+    /^(?:thanh pho|tp|tinh|quan|huyen|thi xa|tx|thi tran|tt|phuong|xa)\s+/;
+
+const AREA_ALIASES: Record<string, string[]> = {
+    "ho chi minh": [
+        "ho chi minh",
+        "tp hcm",
+        "tphcm",
+        "hcm",
+        "sai gon",
+    ],
+    "thu duc": [
+        "thu duc",
+        "tp thu duc",
+        "thanh pho thu duc",
+        "quan thu duc",
+    ],
+    "thua thien hue": [
+        "thua thien hue",
+        "hue",
+    ],
+    "ba ria vung tau": [
+        "ba ria vung tau",
+        "ba ria",
+        "vung tau",
+        "brvt",
+    ],
+};
+
 function normalizeAddress(value: string): string {
     return value
         .normalize("NFD")
@@ -64,27 +98,64 @@ function normalizeAddress(value: string): string {
         .replace(/\s+/g, " ");
 }
 
+function stripAdminPrefix(normalizedValue: string): string {
+    return normalizedValue.replace(ADMIN_PREFIX_REGEX, "").trim();
+}
+
+function getSearchCandidates(administrativeName: string): string[] {
+    const normalized = normalizeAddress(administrativeName);
+    if (!normalized) return [];
+
+    const core = stripAdminPrefix(normalized);
+
+    // Xử lý quận/phường đánh số như "Quận 1", "Phường 12"
+    // để tránh khớp nhầm với số nhà.
+    if (/^\d+$/.test(core)) {
+        if (/^(?:quan|q)\s+\d+$/.test(normalized)) {
+            return [`quan ${core}`, `q ${core}`, `q${core}`];
+        }
+        if (/^(?:phuong|p)\s+\d+$/.test(normalized)) {
+            return [`phuong ${core}`, `p ${core}`, `p${core}`];
+        }
+        return [normalized];
+    }
+
+    const candidates = new Set<string>();
+
+    if (normalized.length >= 3) {
+        candidates.add(normalized);
+    }
+
+    if (core.length >= 3) {
+        candidates.add(core);
+    }
+
+    const aliases = AREA_ALIASES[core] || AREA_ALIASES[normalized];
+    if (aliases) {
+        for (const alias of aliases) {
+            candidates.add(alias);
+        }
+    }
+
+    return [...candidates];
+}
+
 // Kiểm tra địa chỉ có chứa tên đơn vị hành chính hay không
 function addressContains(
     address: string,
     administrativeName: string
 ): boolean {
     const normalizedAddress = normalizeAddress(address);
-    const normalizedName = normalizeAddress(administrativeName);
 
-    if (!normalizedAddress || !normalizedName) {
+    if (!normalizedAddress) {
         return false;
     }
 
-    // Tránh khớp các tên quá ngắn
-    if (normalizedName.length < 3) {
-        return false;
-    }
+    const paddedAddress = ` ${normalizedAddress} `;
+    const candidates = getSearchCandidates(administrativeName);
 
-    return (
-        ` ${normalizedAddress} `
-    ).includes(
-        ` ${normalizedName} `
+    return candidates.some((candidate) =>
+        paddedAddress.includes(` ${candidate} `)
     );
 }
 
@@ -96,22 +167,23 @@ function getAdministrativeAreas(
     location: LocationResult
 ): string[] {
     /*
-     * Ưu tiên:
-     * 1. Thành phố / thị xã / thị trấn
-     * 2. Quận / huyện
-     * 3. Tỉnh / thành phố cấp tỉnh
-     *
-     * Không ưu tiên phường/xã vì dữ liệu địa chỉ
-     * trạm sạc có thể không ghi đầy đủ cấp này.
+     * Ưu tiên từ đơn vị hành chính nhỏ nhất
+     * đến lớn nhất để vừa hỗ trợ lọc theo quận/phường
+     * vừa tự động nới rộng khi địa chỉ trạm sạc
+     * không ghi đầy đủ cấp nhỏ.
      */
 
     const areas = [
-        location.city,
-        location.town,
-        location.village,
-        location.municipality,
-        location.county,
+        location.neighbourhood,
+        location.quarter,
+        location.suburb,
+        location.city_district,
         location.district,
+        location.county,
+        location.village,
+        location.town,
+        location.municipality,
+        location.city,
         location.state,
     ];
 
@@ -134,6 +206,30 @@ function getAdministrativeAreas(
     return uniqueAreas;
 }
 
+// Kiểm tra trạm có nằm trong khung giới hạn bbox không
+function filterStationsByBbox(
+    stationData: StationFeatureCollection,
+    location: LocationResult
+): StationFeature[] {
+    const bbox = location.bbox;
+    if (!bbox) return [];
+
+    const minLon = Math.min(bbox.lon1, bbox.lon2);
+    const maxLon = Math.max(bbox.lon1, bbox.lon2);
+    const minLat = Math.min(bbox.lat1, bbox.lat2);
+    const maxLat = Math.max(bbox.lat1, bbox.lat2);
+
+    return stationData.features.filter((station) => {
+        const [lon, lat] = station.geometry.coordinates;
+        return (
+            lon >= minLon &&
+            lon <= maxLon &&
+            lat >= minLat &&
+            lat <= maxLat
+        );
+    });
+}
+
 // ==========================================
 // 5. LỌC DỮ LIỆU TRẠM SẠC
 // ==========================================
@@ -145,16 +241,12 @@ function filterStationData(
     const administrativeAreas =
         getAdministrativeAreas(location);
 
-    if (administrativeAreas.length === 0) {
-        return EMPTY_FEATURE_COLLECTION;
-    }
-
     /*
      * Thử từ đơn vị hành chính nhỏ nhất
      * đến đơn vị lớn nhất.
      *
-     * Nếu cấp thành phố không tìm được trạm,
-     * thử cấp quận/huyện, sau đó đến tỉnh.
+     * Nếu không khớp được theo địa chỉ,
+     * dự phòng bằng bbox do Geoapify trả về.
      */
 
     for (const area of administrativeAreas) {
@@ -174,46 +266,50 @@ function filterStationData(
         }
     }
 
+    const bboxFeatures = filterStationsByBbox(
+        stationData,
+        location
+    );
+
+    if (bboxFeatures.length > 0) {
+        return {
+            type: "FeatureCollection",
+            features: bboxFeatures,
+        };
+    }
+
     return EMPTY_FEATURE_COLLECTION;
 }
 
 // ==========================================
-// 6. CẬP NHẬT SOURCE TRẠM SẠC
+// 6. ÁP DỤNG BỘ LỌC KHU VỰC QUA STATIONFILTER
 // ==========================================
 
-function updateStationSource(
-    map: MapLibreMap,
-    data: StationFeatureCollection
-) {
-    const source = map.getSource(
-        STATIONS_SOURCE_ID
-    ) as GeoJSONSource | undefined;
-
-    if (!source) return;
-
-    source.setData(data);
-}
-
-// Áp dụng bộ lọc hiện tại
 function applyCurrentLocationFilter(
     map: MapLibreMap
-) {
+): StationFeature[] | null {
     const location = activeLocationFilter.get(map);
 
     const originalData = originalStationData.get(map);
 
-    if (!location || !originalData) return;
+    if (!location || !originalData) return null;
 
     const filteredData = filterStationData(
         originalData,
         location
     );
 
-    updateStationSource(map, filteredData);
+    const stationIds = filteredData.features.map(
+        (station) => station.properties.id
+    );
+
+    setStationLayerFilter(map, "area", stationIds);
 
     // Xóa icon trạm đang chọn để tránh giữ lại
     // một trạm nằm ngoài khu vực lọc
     updateSelectedStation(map, null);
+
+    return filteredData.features;
 }
 
 // ==========================================
@@ -223,14 +319,14 @@ function applyCurrentLocationFilter(
 export function filterStationsByLocation(
     map: MapLibreMap,
     location: LocationResult
-) {
+): StationFeature[] {
     activeLocationFilter.set(map, location);
 
-    applyCurrentLocationFilter(map);
+    return applyCurrentLocationFilter(map) ?? [];
 }
 
 // ==========================================
-// 8. KHÔI PHỤC TOÀN BỘ TRẠM SẠC
+// 8. KHÔI PHỤC TOÀN BỘ TRẠM SẠC (XÓA LỌC KHU VỰC)
 // ==========================================
 
 export function restoreAllStations(
@@ -238,11 +334,7 @@ export function restoreAllStations(
 ) {
     activeLocationFilter.delete(map);
 
-    const originalData = originalStationData.get(map);
-
-    if (!originalData) return;
-
-    updateStationSource(map, originalData);
+    setStationLayerFilter(map, "area", null);
 
     updateSelectedStation(map, null);
 }
@@ -380,6 +472,9 @@ export function addStationLayers(
         // Áp dụng bộ lọc nếu người dùng đã chọn
         // địa điểm trước khi dữ liệu trạm tải xong
         applyCurrentLocationFilter(map);
+
+        // Áp dụng lại các bộ lọc khác nếu đã thiết lập trước đó
+        reapplyStationLayerFilters(map);
 
         // Click vào trạm sạc
         map.on("click", STATIONS_LAYER_ID, (event) => {

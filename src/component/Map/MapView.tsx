@@ -1,8 +1,8 @@
-
 "use client";
 
 import {
     useCallback,
+    useEffect,
     useState,
 } from "react";
 
@@ -22,6 +22,10 @@ import Notification, {
     type NotificationType,
 } from "@/src/component/common/Notification";
 
+import MapSidebar, {
+    type SidebarTab,
+} from "./panels/MapSidebar";
+
 import StationInfoPanel from "./panels/StationInfoPanel";
 import { useMap } from "./hooks/useMap";
 
@@ -30,8 +34,16 @@ import CurrentLocationButton from "./controls/CurrentLocationButton";
 import NearbyStationsButton from "./controls/NearbyStationsButton";
 import RoutePlanner from "./controls/RoutePlanner";
 import StationSearch from "@/src/component/Map/controls/StationSearch";
+import PowerFilter from "@/src/component/Map/controls/PowerFilter";
 
 export default function MapView() {
+    const [activeTab, setActiveTab] =
+        useState<SidebarTab | null>("area");
+
+    const [activeFilters, setActiveFilters] = useState<
+        Partial<Record<SidebarTab, boolean>>
+    >({});
+
     const [notification, setNotification] = useState<{
         type: NotificationType;
         message: string;
@@ -61,7 +73,52 @@ export default function MapView() {
         useState<NavigationProgress | null>(null);
 
     // ==========================================
-    // 1. QUẢN LÝ TRẠM SẠC ĐƯỢC CHỌN
+    // 1. QUẢN LÝ SIDEBAR & TRẠNG THÁI BỘ LỌC
+    // ==========================================
+
+    const handleSelectTab = useCallback((tab: SidebarTab) => {
+        setActiveTab((current) => (current === tab ? null : tab));
+    }, []);
+
+    const handleClosePanel = useCallback(() => {
+        setActiveTab(null);
+    }, []);
+
+    const setFilterActive = useCallback(
+        (tab: SidebarTab, active: boolean) => {
+            setActiveFilters((prev) => {
+                if (Boolean(prev[tab]) === active) return prev;
+                return {
+                    ...prev,
+                    [tab]: active,
+                };
+            });
+        },
+        []
+    );
+
+    const handleAreaFilterChange = useCallback(
+        (active: boolean) => setFilterActive("area", active),
+        [setFilterActive]
+    );
+
+    const handlePowerFilterChange = useCallback(
+        (active: boolean) => setFilterActive("power", active),
+        [setFilterActive]
+    );
+
+    const handleNearbyFilterChange = useCallback(
+        (active: boolean) => setFilterActive("nearby", active),
+        [setFilterActive]
+    );
+
+    const handleRouteActiveChange = useCallback(
+        (active: boolean) => setFilterActive("route", active),
+        [setFilterActive]
+    );
+
+    // ==========================================
+    // 2. QUẢN LÝ TRẠM SẠC ĐƯỢC CHỌN
     // ==========================================
 
     const handleStationSelect = useCallback(
@@ -76,7 +133,7 @@ export default function MapView() {
     }, []);
 
     // ==========================================
-    // 2. QUẢN LÝ VỊ TRÍ NGƯỜI DÙNG
+    // 3. QUẢN LÝ VỊ TRÍ NGƯỜI DÙNG
     // ==========================================
 
     const handleLocationFound = useCallback(
@@ -87,7 +144,7 @@ export default function MapView() {
     );
 
     // ==========================================
-    // 3. QUẢN LÝ THÔNG BÁO
+    // 4. QUẢN LÝ THÔNG BÁO
     // ==========================================
 
     const handleNotification = useCallback(
@@ -106,7 +163,7 @@ export default function MapView() {
     );
 
     // ==========================================
-    // 4. NHẬN GEOMETRY TỪ ROUTE PLANNER
+    // 5. NHẬN GEOMETRY TỪ ROUTE PLANNER
     // ==========================================
 
     const handleRouteGeometryChange = useCallback(
@@ -121,7 +178,7 @@ export default function MapView() {
     );
 
     // ==========================================
-    // 5. NHẬN ĐIỂM ĐẾN
+    // 6. NHẬN ĐIỂM ĐẾN
     // ==========================================
 
     const handleDestinationChange = useCallback(
@@ -132,7 +189,7 @@ export default function MapView() {
     );
 
     // ==========================================
-    // 6. KHỞI TẠO BẢN ĐỒ
+    // 7. KHỞI TẠO BẢN ĐỒ
     // ==========================================
 
     const {
@@ -147,8 +204,19 @@ export default function MapView() {
         onNotification: handleNotification,
     });
 
+    // Đồng bộ kích thước bản đồ khi đóng/mở sidebar
+    useEffect(() => {
+        if (!mapInstance) return;
+
+        const timer = setTimeout(() => {
+            mapInstance.resize();
+        }, 220);
+
+        return () => clearTimeout(timer);
+    }, [activeTab, mapInstance]);
+
     // ==========================================
-    // 7. CHỌN TRẠM SẠC
+    // 8. CHỌN TRẠM SẠC
     // ==========================================
 
     const handleNearbyStationSelect = useCallback(
@@ -159,13 +227,27 @@ export default function MapView() {
         [selectStationOnMap]
     );
 
+    const handleStationSearchSelect = useCallback(
+        (station: StationFeature) => {
+            handleNearbyStationSelect(station);
+
+            mapInstance?.flyTo({
+                center: station.geometry.coordinates,
+                zoom: 16,
+                speed: 1.2,
+                essential: true,
+            });
+        },
+        [handleNearbyStationSelect, mapInstance]
+    );
+
     const handleCloseStationInfo = useCallback(() => {
         setSelectedStation(null);
         selectStationOnMap(null);
     }, [selectStationOnMap]);
 
     // ==========================================
-    // 8. BẮT ĐẦU DẪN ĐƯỜNG
+    // 9. BẮT ĐẦU DẪN ĐƯỜNG
     // ==========================================
 
     const handleStartNavigation = useCallback(() => {
@@ -218,7 +300,7 @@ export default function MapView() {
     ]);
 
     // ==========================================
-    // 9. DỪNG DẪN ĐƯỜNG
+    // 10. DỪNG DẪN ĐƯỜNG
     // ==========================================
 
     const handleStopNavigation = useCallback(() => {
@@ -238,83 +320,117 @@ export default function MapView() {
     ]);
 
     // ==========================================
-    // 10. GIAO DIỆN
+    // 11. HIỂN THỊ NỘI DUNG TỪNG TRANG TRONG SIDEBAR
+    // ==========================================
+
+    const renderSidebarPanel = (tab: SidebarTab) => {
+        switch (tab) {
+            case "area":
+                return (
+                    <LocationSearch
+                        map={mapInstance}
+                        onStationSelect={handleNearbyStationSelect}
+                        onNotification={handleNotification}
+                        onFilterChange={handleAreaFilterChange}
+                    />
+                );
+
+            case "station":
+                return (
+                    <StationSearch
+                        onStationSelect={handleStationSearchSelect}
+                    />
+                );
+
+            case "power":
+                return (
+                    <PowerFilter
+                        map={mapInstance}
+                        onStationSelect={handleNearbyStationSelect}
+                        onNotification={handleNotification}
+                        onFilterChange={handlePowerFilterChange}
+                    />
+                );
+
+            case "nearby":
+                return (
+                    <NearbyStationsButton
+                        map={mapInstance}
+                        location={currentLocation}
+                        onStationSelect={handleNearbyStationSelect}
+                        onNotification={handleNotification}
+                        onFilterChange={handleNearbyFilterChange}
+                    />
+                );
+
+            case "route":
+                return (
+                    <RoutePlanner
+                        map={mapInstance}
+                        onStationSelect={handleNearbyStationSelect}
+                        onNotification={handleNotification}
+                        navigationActive={navigationActive}
+                        onStartNavigation={handleStartNavigation}
+                        onStopNavigation={handleStopNavigation}
+                        onRouteGeometryChange={handleRouteGeometryChange}
+                        onDestinationChange={handleDestinationChange}
+                        navigationProgress={navigationProgress}
+                        navigationRouteGeometry={routeGeometry}
+                        onRouteActiveChange={handleRouteActiveChange}
+                    />
+                );
+        }
+    };
+
+    // ==========================================
+    // 12. GIAO DIỆN
     // ==========================================
 
     return (
-        <div className="relative h-screen w-full overflow-hidden">
-
-            {/* Bản đồ */}
-            <div
-                ref={mapContainer}
-                className="h-full w-full"
-                style={{ minHeight: "500px" }}
+        <div className="flex h-screen w-full overflow-hidden">
+            {/* Sidebar điều khiển chức năng */}
+            <MapSidebar
+                activeTab={activeTab}
+                onSelectTab={handleSelectTab}
+                onClosePanel={handleClosePanel}
+                activeFilters={activeFilters}
+                renderPanel={renderSidebarPanel}
             />
 
-            {/* Tìm kiếm địa điểm */}
-            <LocationSearch map={mapInstance} />
-
-            <StationSearch
-                onStationSelect={(station) => {
-                    handleNearbyStationSelect(station);
-
-                    mapInstance?.flyTo({
-                        center: station.geometry.coordinates,
-                        zoom: 16,
-                        speed: 1.2,
-                        essential: true,
-                    });
-                }}
-            />
-
-            {/* Lập kế hoạch tuyến đường */}
-            <RoutePlanner
-                map={mapInstance}
-                onStationSelect={handleNearbyStationSelect}
-                onNotification={handleNotification}
-                navigationActive={navigationActive}
-                onStartNavigation={handleStartNavigation}
-                onStopNavigation={handleStopNavigation}
-                onRouteGeometryChange={handleRouteGeometryChange}
-                onDestinationChange={handleDestinationChange}
-                navigationProgress={navigationProgress}
-
-                // Truyền geometry mới xuống RoutePlanner
-                navigationRouteGeometry={routeGeometry}
-            />
-
-            {/* Nút định vị */}
-            <CurrentLocationButton
-                map={mapInstance}
-                onLocationFound={handleLocationFound}
-                onNotification={handleNotification}
-            />
-
-            {/* Trạm sạc gần vị trí hiện tại */}
-            <NearbyStationsButton
-                map={mapInstance}
-                location={currentLocation}
-                onStationSelect={handleNearbyStationSelect}
-                onNotification={handleNotification}
-            />
-
-            {/* Thông tin trạm sạc */}
-            {selectedStation && (
-                <StationInfoPanel
-                    station={selectedStation}
-                    onClose={handleCloseStationInfo}
+            {/* Khu vực bản đồ */}
+            <div className="relative h-full flex-1 overflow-hidden">
+                {/* Bản đồ */}
+                <div
+                    ref={mapContainer}
+                    className="h-full w-full"
+                    style={{ minHeight: "500px" }}
                 />
-            )}
 
-            {/* Thông báo */}
-            {notification && (
-                <Notification
-                    type={notification.type}
-                    message={notification.message}
-                    onClose={() => setNotification(null)}
-                    duration={notification.duration}
+                {/* Nút định vị vị trí hiện tại */}
+                <CurrentLocationButton
+                    map={mapInstance}
+                    onLocationFound={handleLocationFound}
+                    onNotification={handleNotification}
                 />
-            )}
+
+                {/* Thông tin chi tiết trạm sạc */}
+                {selectedStation && (
+                    <StationInfoPanel
+                        station={selectedStation}
+                        onClose={handleCloseStationInfo}
+                    />
+                )}
+
+                {/* Thông báo */}
+                {notification && (
+                    <Notification
+                        type={notification.type}
+                        message={notification.message}
+                        onClose={() => setNotification(null)}
+                        duration={notification.duration}
+                    />
+                )}
+            </div>
         </div>
     );
 }

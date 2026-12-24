@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from "react";
@@ -6,8 +5,9 @@ import { useState } from "react";
 import {
     LoaderCircle,
     Search,
-    RotateCcw,
+    X,
     MapPin,
+    LocateFixed,
 } from "lucide-react";
 
 import type { Map as MapLibreMap } from "maplibre-gl";
@@ -20,7 +20,9 @@ import type {
 } from "@/src/types/station";
 import { setStationLayerFilter } from "../layers/StationFilter";
 
-const BACKEND_API_URL = process.env.NEXT_PUBLIC_BACKEND_API_URL || "http://localhost:3001";
+const BACKEND_API_URL =
+    process.env.NEXT_PUBLIC_BACKEND_API_URL ||
+    "http://localhost:3001";
 const API_URL = `${BACKEND_API_URL}/stations/nearby`;
 
 const STATIONS_LAYER_ID = "stations-layer";
@@ -44,6 +46,8 @@ interface NearbyStationsButtonProps {
         message: string,
         duration?: number
     ) => void;
+
+    onFilterChange?: (active: boolean) => void;
 }
 
 // Định dạng khoảng cách
@@ -64,6 +68,7 @@ export default function NearbyStationsButton({
     location,
     onStationSelect,
     onNotification,
+    onFilterChange,
 }: NearbyStationsButtonProps) {
     const [loading, setLoading] = useState(false);
 
@@ -80,7 +85,7 @@ export default function NearbyStationsButton({
         if (!map || !location) {
             onNotification(
                 "warning",
-                "Vui lòng xác định vị trí hiện tại trước.",
+                "Vui lòng nhấn nút định vị ở góc phải bản đồ để xác định vị trí hiện tại trước.",
                 4000
             );
             return;
@@ -149,6 +154,7 @@ export default function NearbyStationsButton({
 
             setNearbyStations(sortedStations);
             setIsFiltering(true);
+            onFilterChange?.(true);
 
             const total = sortedStations.length;
             const radiusKm = radius / 1000;
@@ -167,7 +173,6 @@ export default function NearbyStationsButton({
                 `Tìm thấy ${total} trạm sạc trong bán kính ${radiusKm} km.`,
                 5000
             );
-
         } catch (error) {
             console.error(error);
 
@@ -185,19 +190,18 @@ export default function NearbyStationsButton({
 
     // Khôi phục toàn bộ trạm sạc
     const handleShowAllStations = () => {
-        if (!map || !map.getLayer(STATIONS_LAYER_ID)) {
-            return;
+        if (map && map.getLayer(STATIONS_LAYER_ID)) {
+            setStationLayerFilter(map, "nearby", null);
         }
-
-        setStationLayerFilter(map, "nearby", null);
 
         setIsFiltering(false);
         setNearbyStations([]);
+        onFilterChange?.(false);
 
         onNotification(
-            "success",
+            "info",
             "Đã hiển thị lại toàn bộ trạm sạc.",
-            4000
+            3000
         );
     };
 
@@ -216,28 +220,40 @@ export default function NearbyStationsButton({
     };
 
     return (
-        <>
-            {/* Các nút điều khiển */}
-            <div className="absolute right-4 top-32 z-30 flex items-center gap-2">
+        <div className="space-y-4">
+            <p className="text-xs text-gray-500">
+                Xác định vị trí hiện tại trên bản đồ và tìm các trạm sạc nằm trong bán kính mong muốn.
+            </p>
 
-                {/* Chọn bán kính */}
+            {/* Trạng thái vị trí hiện tại */}
+            <div
+                className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs ${
+                    location
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                        : "border-amber-200 bg-amber-50 text-amber-700"
+                }`}
+            >
+                <LocateFixed size={16} className="shrink-0" />
+                <span>
+                    {location
+                        ? `Đã xác định vị trí (${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)})`
+                        : "Chưa xác định vị trí. Hãy nhấn nút định vị ở góc phải bản đồ."}
+                </span>
+            </div>
+
+            {/* Chọn bán kính */}
+            <div>
+                <label className="mb-2 block text-sm font-medium text-gray-700">
+                    Bán kính tìm kiếm
+                </label>
+
                 <select
                     value={radius}
                     onChange={(event) =>
                         setRadius(Number(event.target.value))
                     }
                     disabled={loading}
-                    title="Chọn phạm vi tìm kiếm"
-                    className="
-                        h-10 rounded-lg
-                        border border-gray-200
-                        bg-white px-3
-                        text-sm font-medium text-gray-700
-                        shadow-md outline-none
-                        hover:bg-gray-50
-                        focus:border-blue-500
-                        disabled:opacity-60
-                    "
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-medium text-gray-700 outline-none focus:border-blue-500 disabled:opacity-60"
                 >
                     {SEARCH_RADIUS_OPTIONS.map((option) => (
                         <option
@@ -248,150 +264,105 @@ export default function NearbyStationsButton({
                         </option>
                     ))}
                 </select>
+            </div>
 
-                {/* Nút tìm kiếm */}
+            {/* Nút hành động */}
+            <div className="flex items-center gap-2">
                 <button
                     type="button"
                     onClick={handleSearchNearby}
                     disabled={loading || !map}
-                    title="Tìm trạm sạc gần tôi"
-                    className="
-                        flex h-10 w-10
-                        items-center justify-center
-                        rounded-lg border border-gray-200
-                        bg-white text-gray-700
-                        shadow-md transition
-                        hover:bg-gray-100
-                        disabled:cursor-not-allowed
-                        disabled:opacity-60
-                    "
+                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                     {loading ? (
-                        <LoaderCircle
-                            size={21}
-                            className="animate-spin"
-                        />
+                        <>
+                            <LoaderCircle
+                                size={16}
+                                className="animate-spin"
+                            />
+                            Đang tìm...
+                        </>
                     ) : (
-                        <Search size={21} />
+                        <>
+                            <Search size={16} />
+                            Tìm trạm sạc gần tôi
+                        </>
                     )}
                 </button>
 
-                {/* Khôi phục tất cả trạm */}
                 {isFiltering && (
                     <button
                         type="button"
                         onClick={handleShowAllStations}
-                        title="Hiển thị tất cả trạm sạc"
-                        className="
-                            flex h-10 w-10
-                            items-center justify-center
-                            rounded-lg border border-gray-200
-                            bg-white text-gray-700
-                            shadow-md transition
-                            hover:bg-gray-100
-                        "
+                        title="Xóa lọc và hiển thị tất cả trạm sạc"
+                        aria-label="Xóa lọc và hiển thị tất cả trạm sạc"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition hover:bg-red-50 hover:text-red-600"
                     >
-                        <RotateCcw size={20} />
+                        <X size={18} strokeWidth={2.5} />
                     </button>
                 )}
             </div>
 
             {/* Danh sách trạm sạc gần đây */}
             {isFiltering && (
-                <div
-                    className="
-                        absolute left-4 top-32 z-30
-                        flex w-[340px] max-w-[calc(100%-32px)]
-                        max-h-[65vh] flex-col
-                        overflow-hidden rounded-xl
-                        border border-gray-200
-                        bg-white shadow-xl
-                    "
-                >
-                    {/* Tiêu đề */}
-                    <div className="border-b border-gray-200 p-4">
-                        <div className="flex items-center justify-between">
-                            <h2 className="font-semibold text-gray-800">
+                <div className="border-t border-gray-200 pt-4">
+                    <div className="mb-3 flex items-center justify-between">
+                        <div>
+                            <h3 className="text-sm font-semibold text-gray-800">
                                 Trạm sạc xung quanh
-                            </h2>
-
-                            <span className="
-                                rounded-full bg-blue-50
-                                px-2.5 py-1 text-xs
-                                font-semibold text-blue-600
-                            ">
-                                {nearbyStations.length} trạm
-                            </span>
+                            </h3>
+                            <p className="text-xs text-gray-500">
+                                Trong bán kính {radius / 1000} km
+                            </p>
                         </div>
 
-                        <p className="mt-1 text-xs text-gray-500">
-                            Trong bán kính {radius / 1000} km
-                        </p>
+                        <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-600">
+                            {nearbyStations.length} trạm
+                        </span>
                     </div>
 
-                    {/* Nội dung danh sách */}
-                    <div className="overflow-y-auto">
-                        {nearbyStations.length === 0 ? (
-                            <div className="p-6 text-center">
-                                <MapPin
-                                    size={30}
-                                    className="mx-auto text-gray-300"
-                                />
+                    {nearbyStations.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-gray-300 px-4 py-6 text-center">
+                            <MapPin
+                                size={28}
+                                className="mx-auto text-gray-300"
+                            />
 
-                                <p className="mt-2 text-sm font-medium text-gray-600">
-                                    Không tìm thấy trạm sạc
-                                </p>
+                            <p className="mt-2 text-sm font-medium text-gray-600">
+                                Không tìm thấy trạm sạc
+                            </p>
 
-                                <p className="mt-1 text-xs text-gray-400">
-                                    Hãy thử tăng phạm vi tìm kiếm.
-                                </p>
-                            </div>
-                        ) : (
-                            nearbyStations.map((station, index) => (
+                            <p className="mt-1 text-xs text-gray-400">
+                                Hãy thử tăng phạm vi tìm kiếm.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="space-y-2">
+                            {nearbyStations.map((station, index) => (
                                 <button
                                     key={station.properties.id}
                                     type="button"
                                     onClick={() =>
                                         handleSelectStation(station)
                                     }
-                                    className="
-                                        flex w-full items-start gap-3
-                                        border-b border-gray-100
-                                        p-3 text-left
-                                        transition hover:bg-blue-50
-                                    "
+                                    className="flex w-full items-start gap-3 rounded-xl border border-gray-200 bg-white p-3 text-left transition hover:border-blue-400 hover:bg-blue-50"
                                 >
                                     {/* Số thứ tự */}
-                                    <div className="
-                                        flex h-8 w-8 shrink-0
-                                        items-center justify-center
-                                        rounded-full bg-blue-50
-                                        text-sm font-semibold
-                                        text-blue-600
-                                    ">
+                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-semibold text-blue-600">
                                         {index + 1}
                                     </div>
 
                                     {/* Thông tin trạm */}
                                     <div className="min-w-0 flex-1">
-                                        <p className="
-                                            text-sm font-semibold
-                                            text-gray-800
-                                        ">
+                                        <p className="text-sm font-semibold text-gray-800">
                                             {station.properties.ten_tram}
                                         </p>
 
-                                        <p className="
-                                            mt-1 line-clamp-2
-                                            text-xs text-gray-500
-                                        ">
+                                        <p className="mt-1 line-clamp-2 text-xs text-gray-500">
                                             {station.properties.dia_chi}
                                         </p>
 
-                                        <p className="
-                                            mt-2 text-xs
-                                            font-semibold text-blue-600
-                                        ">
+                                        <p className="mt-1.5 text-xs font-semibold text-blue-600">
                                             Cách vị trí của bạn:{" "}
                                             {formatDistance(
                                                 station.properties.distance_m
@@ -400,15 +371,15 @@ export default function NearbyStationsButton({
                                     </div>
 
                                     <MapPin
-                                        size={18}
+                                        size={16}
                                         className="mt-1 shrink-0 text-blue-500"
                                     />
                                 </button>
-                            ))
-                        )}
-                    </div>
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
-        </>
+        </div>
     );
 }
