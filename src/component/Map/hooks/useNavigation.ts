@@ -132,6 +132,7 @@ export function useNavigation({
             onStarted,
             onError,
             onProgress,
+            onLocationUpdate,
             onRouteGeometryChange,
         }: NavigationCallbacks) => {
             // ----------------------------------
@@ -360,6 +361,11 @@ export function useNavigation({
                                             ? heading
                                             : null
                                     );
+
+                                    onLocationUpdate?.({
+                                        lat: currentLatitude,
+                                        lon: currentLongitude,
+                                    });
 
                                     // Kiểm tra tiến độ và phát hiện lệch tuyến.
                                     const progress = checkPosition(

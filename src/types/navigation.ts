@@ -19,6 +19,7 @@ export interface NavigationCallbacks {
     onStarted: () => void;
     onError: () => void;
     onProgress?: (progress: NavigationProgress) => void;
+    onLocationUpdate?: (position: { lat: number; lon: number }) => void;
     onRouteGeometryChange: (
         geometry: RouteGeometry
     ) => void;
@@ -69,6 +70,9 @@ export interface RoutePlannerProps {
     ) => void;
 
     navigationProgress: NavigationProgress | null;
+
+    // Tọa độ GPS trực tiếp trong lúc dẫn đường
+    navigationPosition?: { lat: number; lon: number } | null;
 
     // Thông báo trạng thái tuyến đường cho sidebar
     onRouteActiveChange?: (active: boolean) => void;

@@ -15,10 +15,14 @@ import type {
 import RouteLocationInput from "./route/RouteLocationInput";
 import RouteInfo from "./route/RouteInfo";
 import RouteStationList from "./route/RouteStationList";
+import StationRecommendationPanel from "./route/StationRecommendationPanel";
 
 import {
     useRoutePlanner,
 } from "../hooks/route/useRoutePlanner";
+import {
+    useStationRecommendation,
+} from "../hooks/route/useStationRecommendation";
 
 export default function RoutePlanner({
     map,
@@ -30,6 +34,7 @@ export default function RoutePlanner({
     onRouteGeometryChange,
     onDestinationChange,
     navigationProgress,
+    navigationPosition,
     navigationRouteGeometry,
     onRouteActiveChange,
 }: RoutePlannerProps) {
@@ -71,6 +76,18 @@ export default function RoutePlanner({
         navigationActive,
         onStopNavigation,
         navigationRouteGeometry,
+    });
+
+    const recommendation = useStationRecommendation({
+        map,
+        routeGeometry,
+        stations,
+        loadingStations,
+        navigationActive,
+        navigationProgress,
+        navigationPosition,
+        onStationSelect: handleSelectStation,
+        onNotification,
     });
 
     // ==========================================
@@ -236,6 +253,26 @@ export default function RoutePlanner({
                     navigationProgress={navigationProgress}
                     onStartNavigation={onStartNavigation}
                     onStopNavigation={onStopNavigation}
+                />
+            )}
+
+            {/* Đề xuất trạm sạc khi đang dẫn đường */}
+            {navigationActive && routeGeometry && (
+                <StationRecommendationPanel
+                    batteryInfo={recommendation.batteryInfo}
+                    plan={recommendation.plan}
+                    activeStopIndex={recommendation.activeStopIndex}
+                    liveDistanceToTargetM={
+                        recommendation.liveDistanceToTargetM
+                    }
+                    isOpen={recommendation.isFormOpen}
+                    loading={recommendation.loading}
+                    onOpen={() => recommendation.setIsFormOpen(true)}
+                    onClose={() => recommendation.setIsFormOpen(false)}
+                    onSubmit={recommendation.handleSubmit}
+                    onClear={recommendation.clearRecommendation}
+                    onAdvanceStop={recommendation.handleAdvanceStop}
+                    onSelectStation={handleSelectStation}
                 />
             )}
 

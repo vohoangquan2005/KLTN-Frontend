@@ -72,6 +72,10 @@ export default function MapView() {
     const [navigationProgress, setNavigationProgress] =
         useState<NavigationProgress | null>(null);
 
+    // Tọa độ GPS trực tiếp khi dẫn đường
+    const [navigationPosition, setNavigationPosition] =
+        useState<{ lat: number; lon: number } | null>(null);
+
     // ==========================================
     // 1. QUẢN LÝ SIDEBAR & TRẠNG THÁI BỘ LỌC
     // ==========================================
@@ -286,10 +290,15 @@ export default function MapView() {
             onError: () => {
                 setNavigationActive(false);
                 setNavigationProgress(null);
+                setNavigationPosition(null);
             },
 
             onProgress: (progress) => {
                 setNavigationProgress(progress);
+            },
+
+            onLocationUpdate: (position) => {
+                setNavigationPosition(position);
             },
         });
     }, [
@@ -308,6 +317,7 @@ export default function MapView() {
 
         setNavigationActive(false);
         setNavigationProgress(null);
+        setNavigationPosition(null);
 
         handleNotification(
             "info",
@@ -375,6 +385,7 @@ export default function MapView() {
                         onRouteGeometryChange={handleRouteGeometryChange}
                         onDestinationChange={handleDestinationChange}
                         navigationProgress={navigationProgress}
+                        navigationPosition={navigationPosition}
                         navigationRouteGeometry={routeGeometry}
                         onRouteActiveChange={handleRouteActiveChange}
                     />

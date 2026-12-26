@@ -19,7 +19,7 @@ interface Segment {
 const EARTH_RADIUS = 6371000;
 const radians = (degrees: number) => degrees * Math.PI / 180;
 
-function distanceBetween(a: RoutePosition, b: RoutePosition): number {
+export function distanceBetween(a: RoutePosition, b: RoutePosition): number {
     const lat1 = radians(a[1]);
     const lat2 = radians(b[1]);
     const dLat = radians(b[1] - a[1]);
