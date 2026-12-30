@@ -1,7 +1,9 @@
 "use client";
 
 import {
+    forwardRef,
     useEffect,
+    useImperativeHandle,
     useRef,
     useState,
 } from "react";
@@ -36,12 +38,20 @@ import {
 const DEFAULT_MAP_CENTER: [number, number] = [106.5, 16];
 const DEFAULT_MAP_ZOOM = 5;
 
-export default function LocationSearch({
-    map,
-    onStationSelect,
-    onNotification,
-    onFilterChange,
-}: LocationSearchProps) {
+export interface LocationSearchRef {
+    clearFilter: (silent?: boolean) => void;
+}
+
+const LocationSearch = forwardRef<LocationSearchRef, LocationSearchProps>(
+    function LocationSearch(
+        {
+            map,
+            onStationSelect,
+            onNotification,
+            onFilterChange,
+        },
+        ref
+    ) {
     const [query, setQuery] = useState("");
 
     const [results, setResults] =
@@ -291,7 +301,7 @@ export default function LocationSearch({
     // XÓA TÌM KIẾM VÀ KHÔI PHỤC BẢN ĐỒ
     // ------------------------------------------
 
-    const handleClear = () => {
+    const handleClear = (silent = false) => {
         const hadActiveFilter = activeAreaLabel !== null;
 
         setQuery("");
@@ -310,7 +320,7 @@ export default function LocationSearch({
         if (map) {
             restoreAllStations(map);
 
-            if (hadActiveFilter) {
+            if (hadActiveFilter && !silent) {
                 map.flyTo({
                     center: DEFAULT_MAP_CENTER,
                     zoom: DEFAULT_MAP_ZOOM,
@@ -320,7 +330,7 @@ export default function LocationSearch({
             }
         }
 
-        if (hadActiveFilter) {
+        if (hadActiveFilter && !silent) {
             onNotification?.(
                 "info",
                 "Đã hiển thị lại toàn bộ trạm sạc.",
@@ -328,6 +338,10 @@ export default function LocationSearch({
             );
         }
     };
+
+    useImperativeHandle(ref, () => ({
+        clearFilter: handleClear,
+    }));
 
     // ------------------------------------------
     // CHỌN TRẠM TỪ DANH SÁCH KHU VỰC
@@ -386,7 +400,7 @@ export default function LocationSearch({
                 {(query || activeAreaLabel) && (
                     <button
                         type="button"
-                        onClick={handleClear}
+                        onClick={() => handleClear()}
                         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-400 transition hover:bg-gray-100 hover:text-red-600"
                         title="Xóa tìm kiếm và đặt lại bản đồ"
                         aria-label="Xóa tìm kiếm và đặt lại bản đồ"
@@ -484,7 +498,7 @@ export default function LocationSearch({
 
                             <button
                                 type="button"
-                                onClick={handleClear}
+                                onClick={() => handleClear()}
                                 title="Xóa bộ lọc khu vực"
                                 aria-label="Xóa bộ lọc khu vực"
                                 className="flex h-7 w-7 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 transition hover:bg-red-50 hover:text-red-600"
@@ -543,4 +557,6 @@ export default function LocationSearch({
             )}
         </div>
     );
-}
+});
+
+export default LocationSearch;

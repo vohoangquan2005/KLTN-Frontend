@@ -1,6 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import {
+    forwardRef,
+    useImperativeHandle,
+    useState,
+} from "react";
 
 import {
     LoaderCircle,
@@ -35,6 +39,11 @@ const SEARCH_RADIUS_OPTIONS = [
     { label: "20 km", value: 20000 },
 ];
 
+export interface NearbyStationsButtonRef {
+    searchNearby: () => Promise<void>;
+    clearFilter: (silent?: boolean) => void;
+}
+
 interface NearbyStationsButtonProps {
     map: MapLibreMap | null;
     location: CurrentLocation | null;
@@ -63,13 +72,19 @@ function formatDistance(distance?: number) {
     return `${(distance / 1000).toFixed(2)} km`;
 }
 
-export default function NearbyStationsButton({
-    map,
-    location,
-    onStationSelect,
-    onNotification,
-    onFilterChange,
-}: NearbyStationsButtonProps) {
+const NearbyStationsButton = forwardRef<
+    NearbyStationsButtonRef,
+    NearbyStationsButtonProps
+>(function NearbyStationsButton(
+    {
+        map,
+        location,
+        onStationSelect,
+        onNotification,
+        onFilterChange,
+    },
+    ref
+) {
     const [loading, setLoading] = useState(false);
 
     const [radius, setRadius] = useState(5000);
@@ -189,7 +204,7 @@ export default function NearbyStationsButton({
     };
 
     // Khôi phục toàn bộ trạm sạc
-    const handleShowAllStations = () => {
+    const handleShowAllStations = (silent = false) => {
         if (map && map.getLayer(STATIONS_LAYER_ID)) {
             setStationLayerFilter(map, "nearby", null);
         }
@@ -198,12 +213,19 @@ export default function NearbyStationsButton({
         setNearbyStations([]);
         onFilterChange?.(false);
 
-        onNotification(
-            "info",
-            "Đã hiển thị lại toàn bộ trạm sạc.",
-            3000
-        );
+        if (!silent) {
+            onNotification(
+                "info",
+                "Đã hiển thị lại toàn bộ trạm sạc.",
+                3000
+            );
+        }
     };
+
+    useImperativeHandle(ref, () => ({
+        searchNearby: handleSearchNearby,
+        clearFilter: handleShowAllStations,
+    }));
 
     // Chọn trạm từ danh sách
     const handleSelectStation = (station: StationFeature) => {
@@ -293,7 +315,7 @@ export default function NearbyStationsButton({
                 {isFiltering && (
                     <button
                         type="button"
-                        onClick={handleShowAllStations}
+                        onClick={() => handleShowAllStations()}
                         title="Xóa lọc và hiển thị tất cả trạm sạc"
                         aria-label="Xóa lọc và hiển thị tất cả trạm sạc"
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 transition hover:bg-red-50 hover:text-red-600"
@@ -382,4 +404,6 @@ export default function NearbyStationsButton({
             )}
         </div>
     );
-}
+});
+
+export default NearbyStationsButton;

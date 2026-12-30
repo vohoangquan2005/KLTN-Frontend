@@ -1,8 +1,10 @@
 "use client";
 
 import {
+    forwardRef,
     useCallback,
     useEffect,
+    useImperativeHandle,
     useRef,
     useState,
 } from "react";
@@ -37,6 +39,11 @@ import {
     getPowerTier,
 } from "@/src/component/Map/utils/PowerUtils";
 
+export interface PowerFilterRef {
+    filterByPower: (powerKw: number) => Promise<void>;
+    clearFilter: (silent?: boolean) => void;
+}
+
 interface PowerFilterProps {
     map: MapLibreMap | null;
     onStationSelect: (station: StationFeature) => void;
@@ -48,12 +55,16 @@ interface PowerFilterProps {
     onFilterChange?: (active: boolean) => void;
 }
 
-export default function PowerFilter({
-    map,
-    onStationSelect,
-    onNotification,
-    onFilterChange,
-}: PowerFilterProps) {
+const PowerFilter = forwardRef<PowerFilterRef, PowerFilterProps>(
+    function PowerFilter(
+        {
+            map,
+            onStationSelect,
+            onNotification,
+            onFilterChange,
+        },
+        ref
+    ) {
     const [powerOptions, setPowerOptions] =
         useState<PowerOption[]>([]);
 
@@ -205,7 +216,7 @@ export default function PowerFilter({
     // 3. XÓA BỘ LỌC CÔNG SUẤT (NÚT X)
     // ==========================================
 
-    const handleClearFilter = () => {
+    const handleClearFilter = (silent = false) => {
         filterAbortRef.current?.abort();
         filterAbortRef.current = null;
 
@@ -219,12 +230,19 @@ export default function PowerFilter({
             setStationLayerFilter(map, "power", null);
         }
 
-        onNotification(
-            "info",
-            "Đã hiển thị lại toàn bộ trạm sạc.",
-            3000
-        );
+        if (!silent) {
+            onNotification(
+                "info",
+                "Đã hiển thị lại toàn bộ trạm sạc.",
+                3000
+            );
+        }
     };
+
+    useImperativeHandle(ref, () => ({
+        filterByPower: handleSelectPower,
+        clearFilter: handleClearFilter,
+    }));
 
     // ==========================================
     // 4. CHỌN TRẠM TỪ DANH SÁCH
@@ -267,7 +285,7 @@ export default function PowerFilter({
 
                     <button
                         type="button"
-                        onClick={handleClearFilter}
+                        onClick={() => handleClearFilter()}
                         title="Xóa lọc công suất"
                         aria-label="Xóa lọc công suất"
                         className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-gray-600 shadow-sm transition hover:bg-red-50 hover:text-red-600"
@@ -462,5 +480,7 @@ export default function PowerFilter({
             )}
         </div>
     );
-}
+});
+
+export default PowerFilter;
 

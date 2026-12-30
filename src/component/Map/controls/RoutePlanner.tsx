@@ -1,6 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import {
+    forwardRef,
+    useEffect,
+    useImperativeHandle,
+} from "react";
 
 import {
     X,
@@ -24,20 +28,32 @@ import {
     useStationRecommendation,
 } from "../hooks/route/useStationRecommendation";
 
-export default function RoutePlanner({
-    map,
-    onStationSelect,
-    onNotification,
-    navigationActive,
-    onStartNavigation,
-    onStopNavigation,
-    onRouteGeometryChange,
-    onDestinationChange,
-    navigationProgress,
-    navigationPosition,
-    navigationRouteGeometry,
-    onRouteActiveChange,
-}: RoutePlannerProps) {
+export interface RoutePlannerRef {
+    clearRoute: () => void;
+    findRouteByPlaces: (
+        originPlace: import("@/src/types/location").LocationResult,
+        destinationPlace: import("@/src/types/location").LocationResult
+    ) => Promise<void>;
+}
+
+const RoutePlanner = forwardRef<RoutePlannerRef, RoutePlannerProps>(
+    function RoutePlanner(
+        {
+            map,
+            onStationSelect,
+            onNotification,
+            navigationActive,
+            onStartNavigation,
+            onStopNavigation,
+            onRouteGeometryChange,
+            onDestinationChange,
+            navigationProgress,
+            navigationPosition,
+            navigationRouteGeometry,
+            onRouteActiveChange,
+        },
+        ref
+    ) {
     const {
         originQuery,
         setOriginQuery,
@@ -68,6 +84,7 @@ export default function RoutePlanner({
         handleSelectPlace,
         handleClearRoute,
         handleFindRoute,
+        findRouteByPlaces,
         handleSelectStation,
     } = useRoutePlanner({
         map,
@@ -89,6 +106,11 @@ export default function RoutePlanner({
         onStationSelect: handleSelectStation,
         onNotification,
     });
+
+    useImperativeHandle(ref, () => ({
+        clearRoute: handleClearRoute,
+        findRouteByPlaces,
+    }));
 
     // ==========================================
     // 1. ĐỒNG BỘ GEOMETRY VỚI MAPVIEW
@@ -204,7 +226,7 @@ export default function RoutePlanner({
             <div className="flex items-center gap-2">
                 <button
                     type="button"
-                    onClick={handleFindRoute}
+                    onClick={() => void handleFindRoute()}
                     disabled={loadingRoute || loadingStations}
                     className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
@@ -286,4 +308,6 @@ export default function RoutePlanner({
             )}
         </div>
     );
-}
+});
+
+export default RoutePlanner;

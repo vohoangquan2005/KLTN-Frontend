@@ -1,7 +1,12 @@
 
 "use client";
 
-import { useEffect, useRef } from "react";
+import {
+    forwardRef,
+    useEffect,
+    useImperativeHandle,
+    useRef,
+} from "react";
 
 import {
     LocateFixed,
@@ -17,6 +22,10 @@ import { useGeolocation } from "../hooks/useGeolocation";
 
 import type { CurrentLocation } from "@/src/types/location";
 
+export interface CurrentLocationButtonRef {
+    locate: () => void;
+}
+
 interface CurrentLocationButtonProps {
     map: MapLibreMap | null;
     onLocationFound: (location: CurrentLocation) => void;
@@ -27,17 +36,33 @@ interface CurrentLocationButtonProps {
     ) => void;
 }
 
-export default function CurrentLocationButton({
-    map,
-    onLocationFound,
-    onNotification,
-}: CurrentLocationButtonProps) {
+const CurrentLocationButton = forwardRef<
+    CurrentLocationButtonRef,
+    CurrentLocationButtonProps
+>(function CurrentLocationButton(
+    {
+        map,
+        onLocationFound,
+        onNotification,
+    },
+    ref
+) {
     const {
         location,
         loading,
         error,
         getCurrentLocation,
     } = useGeolocation();
+
+    useImperativeHandle(
+        ref,
+        () => ({
+            locate: () => {
+                getCurrentLocation();
+            },
+        }),
+        [getCurrentLocation]
+    );
 
     const markerRef = useRef<Marker | null>(null);
 
@@ -113,4 +138,6 @@ export default function CurrentLocationButton({
             )}
         </button>
     );
-}
+});
+
+export default CurrentLocationButton;

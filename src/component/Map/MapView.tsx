@@ -3,11 +3,16 @@
 import {
     useCallback,
     useEffect,
+    useRef,
     useState,
 } from "react";
 
 import type { StationFeature } from "@/src/types/station";
-import type { CurrentLocation } from "@/src/types/location";
+import type {
+    CurrentLocation,
+    GeoapifyResponse,
+    LocationResult,
+} from "@/src/types/location";
 import type { RouteGeometry } from "@/src/types/route";
 
 import type {
@@ -29,12 +34,30 @@ import MapSidebar, {
 import StationInfoPanel from "./panels/StationInfoPanel";
 import { useMap } from "./hooks/useMap";
 
-import LocationSearch from "./controls/LocationSearch";
-import CurrentLocationButton from "./controls/CurrentLocationButton";
-import NearbyStationsButton from "./controls/NearbyStationsButton";
-import RoutePlanner from "./controls/RoutePlanner";
+import type {
+    ParsedVoiceCommand,
+    VoiceCommandExecutionResult,
+} from "@/src/types/voice";
+
+import LocationSearch, {
+    type LocationSearchRef,
+} from "./controls/LocationSearch";
+import CurrentLocationButton, {
+    type CurrentLocationButtonRef,
+} from "./controls/CurrentLocationButton";
+import NearbyStationsButton, {
+    type NearbyStationsButtonRef,
+} from "./controls/NearbyStationsButton";
+import RoutePlanner, {
+    type RoutePlannerRef,
+} from "./controls/RoutePlanner";
 import StationSearch from "@/src/component/Map/controls/StationSearch";
-import PowerFilter from "@/src/component/Map/controls/PowerFilter";
+import PowerFilter, {
+    type PowerFilterRef,
+} from "@/src/component/Map/controls/PowerFilter";
+import VoiceControl from "@/src/component/Map/controls/VoiceControl";
+import { restoreAllStations } from "./layers/StationLayer";
+import { setStationLayerFilter } from "./layers/StationFilter";
 
 export default function MapView() {
     const [activeTab, setActiveTab] =
@@ -75,6 +98,13 @@ export default function MapView() {
     // Tọa độ GPS trực tiếp khi dẫn đường
     const [navigationPosition, setNavigationPosition] =
         useState<{ lat: number; lon: number } | null>(null);
+
+    // Refs kết nối điều khiển giọng nói tới các chức năng hiện có
+    const locationSearchRef = useRef<LocationSearchRef | null>(null);
+    const powerFilterRef = useRef<PowerFilterRef | null>(null);
+    const nearbyStationsRef = useRef<NearbyStationsButtonRef | null>(null);
+    const routePlannerRef = useRef<RoutePlannerRef | null>(null);
+    const currentLocationRef = useRef<CurrentLocationButtonRef | null>(null);
 
     // ==========================================
     // 1. QUẢN LÝ SIDEBAR & TRẠNG THÁI BỘ LỌC
@@ -118,6 +148,11 @@ export default function MapView() {
 
     const handleRouteActiveChange = useCallback(
         (active: boolean) => setFilterActive("route", active),
+        [setFilterActive]
+    );
+
+    const handleVoiceListeningChange = useCallback(
+        (listening: boolean) => setFilterActive("voice", listening),
         [setFilterActive]
     );
 
@@ -330,6 +365,197 @@ export default function MapView() {
     ]);
 
     // ==========================================
+    // 10B. XỬ LÝ CÂU LỆNH GIỌNG NÓI
+    // ==========================================
+
+    const handleExecuteVoiceCommand = useCallback(
+        async (
+            command: ParsedVoiceCommand
+        ): Promise<VoiceCommandExecutionResult> => {
+            switch (command.type) {
+                case "FIND_NEARBY": {
+                    setActiveTab("nearby");
+
+                    if (!currentLocation) {
+                        const message =
+                            "Vui lòng xác định vị trí hiện tại trước khi tìm trạm sạc gần tôi.";
+                        handleNotification("warning", message, 4000);
+                        return { success: false, message };
+                    }
+
+                    await nearbyStationsRef.current?.searchNearby();
+                    return {
+                        success: true,
+                        message: "Đã thực hiện tìm trạm sạc gần vị trí hiện tại.",
+                    };
+                }
+
+                case "SHOW_ALL_STATIONS": {
+                    locationSearchRef.current?.clearFilter(true);
+                    powerFilterRef.current?.clearFilter(true);
+                    nearbyStationsRef.current?.clearFilter(true);
+
+                    if (mapInstance) {
+                        restoreAllStations(mapInstance);
+                        setStationLayerFilter(mapInstance, "route", null);
+                    }
+
+                    const message = "Đã hiển thị lại toàn bộ trạm sạc.";
+                    handleNotification("success", message, 3000);
+                    return { success: true, message };
+                }
+
+                case "LOCATE_ME": {
+                    currentLocationRef.current?.locate();
+                    return {
+                        success: true,
+                        message: "Đang xác định vị trí hiện tại của bạn.",
+                    };
+                }
+
+                case "CLEAR_ROUTE": {
+                    if (!routeGeometry) {
+                        const message =
+                            "Hiện không có tuyến đường nào đang hiển thị trên bản đồ.";
+                        handleNotification("info", message, 3000);
+                        return { success: true, message };
+                    }
+
+                    routePlannerRef.current?.clearRoute();
+                    const message = "Đã xóa tuyến đường trên bản đồ.";
+                    handleNotification("success", message, 3000);
+                    return { success: true, message };
+                }
+
+                case "FIND_ROUTE": {
+                    const apiKey =
+                        process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY || "";
+
+                    if (!apiKey) {
+                        const message = "Không tìm thấy Geoapify API Key.";
+                        handleNotification("error", message, 4000);
+                        return { success: false, message };
+                    }
+
+                    if (!command.destinationQuery) {
+                        const message =
+                            "Vui lòng nói rõ điểm đến. Ví dụ: Chỉ đường đến Đà Nẵng.";
+                        handleNotification("warning", message, 4000);
+                        return { success: false, message };
+                    }
+
+                    setActiveTab("route");
+
+                    const geocodeOne = async (
+                        query: string
+                    ): Promise<LocationResult | null> => {
+                        const params = new URLSearchParams({
+                            text: query,
+                            format: "json",
+                            filter: "countrycode:vn",
+                            lang: "vi",
+                            limit: "1",
+                            apiKey,
+                        });
+                        const response = await fetch(
+                            `https://api.geoapify.com/v1/geocode/autocomplete?${params.toString()}`
+                        );
+                        if (!response.ok) {
+                            throw new Error(
+                                `Không thể tìm địa điểm "${query}".`
+                            );
+                        }
+                        const data =
+                            (await response.json()) as GeoapifyResponse;
+                        return data.results?.[0] ?? null;
+                    };
+
+                    let originPlace: LocationResult | null = null;
+
+                    if (command.originQuery) {
+                        originPlace = await geocodeOne(command.originQuery);
+                        if (!originPlace) {
+                            const message = `Không tìm thấy điểm xuất phát "${command.originQuery}".`;
+                            handleNotification("warning", message, 4000);
+                            return { success: false, message };
+                        }
+                    } else if (currentLocation) {
+                        originPlace = {
+                            formatted: "Vị trí hiện tại của tôi",
+                            lat: currentLocation.latitude,
+                            lon: currentLocation.longitude,
+                        };
+                    } else {
+                        const message =
+                            "Vui lòng xác định vị trí hiện tại trước hoặc nói rõ cả điểm đi (ví dụ: Tìm đường từ Quận 1 đến Thủ Đức).";
+                        handleNotification("warning", message, 5000);
+                        return { success: false, message };
+                    }
+
+                    const destinationPlace = await geocodeOne(
+                        command.destinationQuery
+                    );
+                    if (!destinationPlace) {
+                        const message = `Không tìm thấy điểm đến "${command.destinationQuery}".`;
+                        handleNotification("warning", message, 4000);
+                        return { success: false, message };
+                    }
+
+                    await routePlannerRef.current?.findRouteByPlaces(
+                        originPlace,
+                        destinationPlace
+                    );
+
+                    return {
+                        success: true,
+                        message: `Đang tìm tuyến đường từ "${originPlace.address_line1 || originPlace.formatted}" đến "${destinationPlace.address_line1 || destinationPlace.formatted}".`,
+                    };
+                }
+
+                case "FIND_ROUTE_MISSING": {
+                    const message =
+                        "Vui lòng nói rõ điểm đến. Ví dụ: Chỉ đường đến Đà Nẵng hoặc Tìm đường từ Quận 1 đến Thủ Đức.";
+                    handleNotification("warning", message, 4000);
+                    return { success: false, message };
+                }
+
+                case "FILTER_POWER": {
+                    if (!command.powerKw) {
+                        const message =
+                            "Vui lòng nói rõ mức công suất. Ví dụ: Lọc trạm sạc 120 kW.";
+                        handleNotification("warning", message, 4000);
+                        return { success: false, message };
+                    }
+
+                    setActiveTab("power");
+                    await powerFilterRef.current?.filterByPower(
+                        command.powerKw
+                    );
+                    return {
+                        success: true,
+                        message: `Đã thực hiện lọc trạm sạc công suất ${command.powerKw} kW.`,
+                    };
+                }
+
+                case "FILTER_POWER_MISSING": {
+                    const message =
+                        "Vui lòng nói rõ mức công suất. Ví dụ: Lọc trạm sạc 120 kW.";
+                    handleNotification("warning", message, 4000);
+                    return { success: false, message };
+                }
+
+                default: {
+                    const message =
+                        "Không nhận diện được câu lệnh. Vui lòng thử lại.";
+                    handleNotification("warning", message, 4000);
+                    return { success: false, message };
+                }
+            }
+        },
+        [currentLocation, mapInstance, routeGeometry, handleNotification]
+    );
+
+    // ==========================================
     // 11. HIỂN THỊ NỘI DUNG TỪNG TRANG TRONG SIDEBAR
     // ==========================================
 
@@ -338,6 +564,7 @@ export default function MapView() {
             case "area":
                 return (
                     <LocationSearch
+                        ref={locationSearchRef}
                         map={mapInstance}
                         onStationSelect={handleNearbyStationSelect}
                         onNotification={handleNotification}
@@ -355,6 +582,7 @@ export default function MapView() {
             case "power":
                 return (
                     <PowerFilter
+                        ref={powerFilterRef}
                         map={mapInstance}
                         onStationSelect={handleNearbyStationSelect}
                         onNotification={handleNotification}
@@ -365,6 +593,7 @@ export default function MapView() {
             case "nearby":
                 return (
                     <NearbyStationsButton
+                        ref={nearbyStationsRef}
                         map={mapInstance}
                         location={currentLocation}
                         onStationSelect={handleNearbyStationSelect}
@@ -376,6 +605,7 @@ export default function MapView() {
             case "route":
                 return (
                     <RoutePlanner
+                        ref={routePlannerRef}
                         map={mapInstance}
                         onStationSelect={handleNearbyStationSelect}
                         onNotification={handleNotification}
@@ -388,6 +618,15 @@ export default function MapView() {
                         navigationPosition={navigationPosition}
                         navigationRouteGeometry={routeGeometry}
                         onRouteActiveChange={handleRouteActiveChange}
+                    />
+                );
+
+            case "voice":
+                return (
+                    <VoiceControl
+                        onExecuteCommand={handleExecuteVoiceCommand}
+                        onNotification={handleNotification}
+                        onListeningChange={handleVoiceListeningChange}
                     />
                 );
         }
@@ -419,6 +658,7 @@ export default function MapView() {
 
                 {/* Nút định vị vị trí hiện tại */}
                 <CurrentLocationButton
+                    ref={currentLocationRef}
                     map={mapInstance}
                     onLocationFound={handleLocationFound}
                     onNotification={handleNotification}

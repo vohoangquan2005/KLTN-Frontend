@@ -1,12 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import {
     MapPin,
     Search,
     Zap,
     LocateFixed,
     Route,
+    Mic,
     PanelLeftClose,
+    Shield,
 } from "lucide-react";
 
 export type SidebarTab =
@@ -14,7 +17,8 @@ export type SidebarTab =
     | "station"
     | "power"
     | "nearby"
-    | "route";
+    | "route"
+    | "voice";
 
 interface SidebarNavItem {
     id: SidebarTab;
@@ -53,6 +57,12 @@ const SIDEBAR_ITEMS: SidebarNavItem[] = [
         label: "Tuyến đường",
         title: "Lập kế hoạch tuyến đường",
         icon: Route,
+    },
+    {
+        id: "voice",
+        label: "Giọng nói",
+        title: "Điều khiển bản đồ bằng giọng nói",
+        icon: Mic,
     },
 ];
 
@@ -148,6 +158,21 @@ export default function MapSidebar({
                             </button>
                         );
                     })}
+                </div>
+
+                {/* Nút truy cập trang quản trị */}
+                <div className="mt-auto w-full px-1.5 pt-2 border-t border-gray-100">
+                    <Link
+                        href="/admin/login"
+                        title="Trang quản trị & cập nhật database"
+                        aria-label="Trang quản trị"
+                        className="flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-center text-gray-500 transition hover:bg-gray-100 hover:text-blue-600"
+                    >
+                        <Shield size={19} strokeWidth={2} />
+                        <span className="text-[10px] font-medium leading-tight">
+                            Quản trị
+                        </span>
+                    </Link>
                 </div>
             </nav>
 

@@ -334,8 +334,14 @@ export function useRoutePlanner({
     // 8. TÌM TUYẾN ĐƯỜNG VÀ TRẠM SẠC
     // ==========================================
 
-    const handleFindRoute = async () => {
-        if (!map || !origin || !destination) {
+    const handleFindRoute = async (
+        overrideOrigin?: LocationResult,
+        overrideDestination?: LocationResult
+    ) => {
+        const targetOrigin = overrideOrigin ?? origin;
+        const targetDestination = overrideDestination ?? destination;
+
+        if (!map || !targetOrigin || !targetDestination) {
             onNotification(
                 "warning",
                 "Vui lòng chọn điểm đi và điểm đến."
@@ -400,12 +406,12 @@ export function useRoutePlanner({
             // Gọi Geoapify Routing API.
             const routeData = await fetchRoute(
                 {
-                    lat: origin.lat,
-                    lon: origin.lon,
+                    lat: targetOrigin.lat,
+                    lon: targetOrigin.lon,
                 },
                 {
-                    lat: destination.lat,
-                    lon: destination.lon,
+                    lat: targetDestination.lat,
+                    lon: targetDestination.lon,
                 },
                 apiKey
             );
@@ -559,6 +565,19 @@ export function useRoutePlanner({
                 setLoadingStations(false);
             }
         }
+    };
+
+    const findRouteByPlaces = async (
+        originPlace: LocationResult,
+        destinationPlace: LocationResult
+    ) => {
+        setOrigin(originPlace);
+        setOriginQuery(originPlace.formatted);
+        setDestination(destinationPlace);
+        setDestinationQuery(destinationPlace.formatted);
+        setActiveInput(null);
+
+        await handleFindRoute(originPlace, destinationPlace);
     };
 
     // ==========================================
@@ -788,6 +807,7 @@ export function useRoutePlanner({
         handleSelectPlace,
         handleClearRoute,
         handleFindRoute,
+        findRouteByPlaces,
         handleSelectStation,
 
         // Formatters
